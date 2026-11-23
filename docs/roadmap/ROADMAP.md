@@ -71,12 +71,12 @@ flowchart LR
 
 **Saída da fase:** app sobe com config validada, erros i18n em Problem Details, `/docs` (Scalar), Prisma + UoW + Outbox, Mongo, Redis, observabilidade, rate limit e resiliência; infra de testes isolados funcionando.
 
-> Detalhada em 2026-11-08. T3.05 e T3.08 foram quebradas em `a/b/c` para caber em PRs de até ~400 linhas. O isolamento por worker de cada banco nos testes de integração passou para a task que traz o banco (T3.05a, T3.06, T3.07); a T3.11 cuida do e2e, dos fakes e das factories. **ADRs a propor:** 0029 (formato do erro HTTP + `Either` → HTTP), 0030 (contrato do `UnitOfWork`), 0031 (papel de runtime do PostgreSQL para RLS).
+> Detalhada em 2026-11-08. T3.05 e T3.08 foram quebradas em `a/b/c` para caber em PRs de até ~400 linhas. O isolamento por worker de cada banco nos testes de integração passou para a task que traz o banco (T3.05a, T3.06, T3.07); a T3.11 cuida do e2e, dos fakes e das factories. **ADRs:** [0029](../decisions/0029-formato-do-erro-http-e-either-para-http.md) (formato do erro HTTP + `Either` → HTTP) aceito em 2026-11-23. **A propor:** 0030 (contrato do `UnitOfWork`), 0031 (papel de runtime do PostgreSQL para RLS).
 
 | ID | Task | Depende de | ADRs | Status |
 |---|---|---|---|---|
 | [T3.01](./tasks/T3.01-env-module.md) | `EnvModule` (Zod), falha rápida no boot | F2 | 0003, 0012, 0013 | ✅ |
-| [T3.02](./tasks/T3.02-http-layer-problem-details.md) | Camada HTTP: Fastify, Helmet, CORS, `GlobalDomainExceptionFilter` (Problem Details), mapeamento `Either` → HTTP + `src/shared/infra/AGENTS.md` | T3.01 | 0013, 0026, **0029 ⏳** | ⛔ |
+| [T3.02](./tasks/T3.02-http-layer-problem-details.md) | Camada HTTP: Fastify, Helmet, CORS, `GlobalDomainExceptionFilter` (Problem Details), mapeamento `Either` → HTTP + `src/shared/infra/AGENTS.md` | T3.01 | 0013, 0026, 0029 | 📝 |
 | [T3.03](./tasks/T3.03-i18n.md) | i18n (`en`, `pt-BR`) integrado ao filtro + teste que garante paridade de chaves e placeholders | T3.02 | — | 📝 |
 | [T3.04](./tasks/T3.04-zod-validation-openapi-scalar.md) | Validação Zod (`nestjs-zod`) + OpenAPI + Scalar em `/docs` | T3.02, T3.03 | 0003, 0012, 0014 | 📝 |
 | [T3.05a](./tasks/T3.05a-prisma-module-outbox-schema.md) | `PrismaModule` (Prisma 7) + schema `outbox_events` + papel de runtime sem `BYPASSRLS` + schema PG isolado por worker (int) | T3.01 | 0003, 0007, 0014, 0017, **0031 ⏳** | ⛔ |

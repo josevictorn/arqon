@@ -25,7 +25,7 @@ Boilerplate SaaS em **NestJS + Fastify** com DDD, Clean/Hexagonal Architecture e
 - `domain/` é TypeScript puro: zero imports de framework, ORM, driver, Zod ou outras camadas.
 - `application/` depende só de `domain/` e de contratos (abstract classes). Nunca de `infra/` ou `presentation/`.
 - Um módulo **nunca** importa arquivos de outro módulo. Comunicação só via `src/shared/contracts` (Facades e Integration Events).
-- Use cases retornam `Either<DomainError, T>`; não lançam exceção para erro de negócio esperado.
+- Use cases retornam `Either<DomainError, T>`; não lançam exceção para erro de negócio esperado. Controllers convertem com `unwrapOrThrow(result)` e retornam o DTO de sucesso; erros HTTP saem só pelo `GlobalDomainExceptionFilter` em Problem Details (ADR-0029).
 - Commands escrevem no Postgres via `UnitOfWork` + Outbox. Queries leem **só** do MongoDB/Redis. Ninguém publica no Kafka diretamente.
 - Todo projector/consumer é idempotente (ver ADR-0008).
 - Toda chamada externa fica em `src/integrations/` atrás de Gateway + ACL + policy de resiliência.
