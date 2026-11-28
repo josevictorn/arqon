@@ -4,6 +4,7 @@
   "internal_error": "Ocorreu um erro inesperado. Tente novamente mais tarde.",
   "invalid_event_name": "'{value}' não é um nome de evento válido. Formato esperado: <contexto>.<agregado>.<ação>.v<N>.",
   "invalid_id": "'{value}' não é um identificador válido.",
+  "lock_not_acquired": "Outra operação está em andamento neste recurso. Tente novamente em instantes.",
   "malformed_request": "O corpo da requisição está malformado.",
   "method_not_allowed": "O método HTTP não é permitido para esta rota.",
   "not_allowed": "Você não tem permissão para realizar esta ação.",

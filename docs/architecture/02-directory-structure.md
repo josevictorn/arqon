@@ -57,7 +57,7 @@ saas-boilerplate/
 │   │       ├── database/
 │   │       │   ├── prisma/                      # Write DB: PrismaService, PrismaUnitOfWork, OutboxRepository
 │   │       │   └── mongodb/                     # Read DB (CQRS): MongoReadService, Índices de Views, BaseProjector
-│   │       ├── cache/                           # RedisService, RedisCacheAdapter, DistributedLockService
+│   │       ├── cache/                           # RedisService, RedisCacheAdapter, RedisDistributedLock
 │   │       ├── cryptography/                    # Argon2Hasher, JwtEncrypter
 │   │       ├── auth/                            # Guards JWT, CASL AbilityFactory base, @CurrentUser, @CurrentTenant
 │   │       ├── i18n/                            # Configuração nestjs-i18n + dicionários (locales/en, locales/pt-BR)

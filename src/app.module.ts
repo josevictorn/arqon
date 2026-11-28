@@ -1,4 +1,5 @@
 import { Module } from "@nestjs/common";
+import { RedisModule } from "@/shared/infra/cache/redis.module";
 import { EnvModule } from "@/shared/infra/config/env.module";
 import { RequestContextModule } from "@/shared/infra/context/request-context.module";
 import { MongoReadModule } from "@/shared/infra/database/mongodb/mongo-read.module";
@@ -16,6 +17,7 @@ import { ValidationModule } from "@/shared/infra/http/validation/validation.modu
     PrismaModule,
     UnitOfWorkModule,
     MongoReadModule,
+    RedisModule,
     HttpErrorsModule,
     ValidationModule,
   ],
