@@ -40,6 +40,7 @@ export class GlobalDomainExceptionFilter implements ExceptionFilter {
         { args: error.args, i18nKey: error.i18nKey },
         host
       ),
+      ...(error.errors === undefined ? {} : { errors: error.errors }),
       status: error.status,
       url: request.url,
     });

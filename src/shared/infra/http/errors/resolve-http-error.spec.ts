@@ -6,7 +6,9 @@ import {
   PayloadTooLargeException,
   ServiceUnavailableException,
 } from "@nestjs/common";
+import { ZodValidationException } from "nestjs-zod";
 import { describe, expect, it } from "vitest";
+import { z } from "zod";
 import { ResourceNotFoundError } from "@/shared/core/errors/common-errors";
 import { DomainErrorHttpException } from "./domain-error-http.exception";
 import { resolveHttpError } from "./resolve-http-error";
@@ -33,6 +35,42 @@ describe("resolveHttpError", () => {
       i18nKey: "errors.common.resource_not_found",
       status: 404,
     });
+  });
+
+  it("maps ZodValidationException to 400 COMMON.VALIDATION_FAILED with errors", () => {
+    const schema = z.object({
+      address: z.object({ zipCode: z.string().length(8) }),
+      items: z.array(z.object({ sku: z.string() })),
+    });
+    const { error } = schema.safeParse({
+      address: { zipCode: "123" },
+      items: [{ sku: 1 }],
+    });
+
+    expect(resolveHttpError(new ZodValidationException(error))).toEqual({
+      args: {},
+      code: "COMMON.VALIDATION_FAILED",
+      errors: [
+        {
+          code: "too_small",
+          message: expect.any(String),
+          path: "address.zipCode",
+        },
+        {
+          code: "invalid_type",
+          message: expect.any(String),
+          path: "items.0.sku",
+        },
+      ],
+      i18nKey: "errors.common.validation_failed",
+      status: 400,
+    });
+  });
+
+  it("leaves errors out of every non-validation error", () => {
+    expect(resolveHttpError(new NotFoundException())).not.toHaveProperty(
+      "errors"
+    );
   });
 
   it("maps a Nest 404 to COMMON.ROUTE_NOT_FOUND", () => {

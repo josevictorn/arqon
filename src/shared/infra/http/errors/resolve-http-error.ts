@@ -1,5 +1,9 @@
 import { HttpException, HttpStatus } from "@nestjs/common";
-import { RouteNotFoundError } from "@/shared/core/errors/common-errors";
+import { ZodValidationException } from "nestjs-zod";
+import {
+  RouteNotFoundError,
+  ValidationFailedError,
+} from "@/shared/core/errors/common-errors";
 import type {
   DomainErrorArgs,
   DomainErrorCode,
@@ -11,10 +15,15 @@ import {
   INTERNAL_ERROR,
   platformErrorFor,
 } from "./http-platform-errors";
+import {
+  type ValidationErrorItem,
+  validationErrorItemsOf,
+} from "./validation-error-items";
 
 export interface ResolvedHttpError {
   readonly args: DomainErrorArgs;
   readonly code: DomainErrorCode;
+  readonly errors?: readonly ValidationErrorItem[];
   readonly i18nKey: DomainErrorI18nKey;
   readonly status: number;
 }
@@ -54,6 +63,16 @@ export const resolveHttpError = (exception: unknown): ResolvedHttpError => {
   if (exception instanceof DomainErrorHttpException) {
     const { args, code, httpStatus, i18nKey } = exception.domainError;
     return { args, code, i18nKey, status: httpStatus };
+  }
+  if (exception instanceof ZodValidationException) {
+    const { args, code, httpStatus, i18nKey } = new ValidationFailedError();
+    return {
+      args,
+      code,
+      errors: validationErrorItemsOf(exception),
+      i18nKey,
+      status: httpStatus,
+    };
   }
 
   const status = statusCodeOf(exception);

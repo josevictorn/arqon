@@ -1,5 +1,6 @@
 import { STATUS_CODES } from "node:http";
 import { isSpanContextValid, trace } from "@opentelemetry/api";
+import type { ValidationErrorItem } from "./validation-error-items";
 
 export const PROBLEM_JSON_CONTENT_TYPE =
   "application/problem+json; charset=utf-8";
@@ -8,6 +9,7 @@ export interface ProblemDetails {
   readonly code: string;
   readonly correlationId: string | null;
   readonly detail: string;
+  readonly errors?: readonly ValidationErrorItem[];
   readonly instance: string;
   readonly status: number;
   readonly timestamp: string;
@@ -19,6 +21,7 @@ export interface ProblemDetails {
 export interface ProblemDetailsInput {
   readonly code: string;
   readonly detail: string;
+  readonly errors?: readonly ValidationErrorItem[];
   readonly status: number;
   /** Raw request URL; the query string is dropped (it may carry tokens or PII). */
   readonly url: string;
@@ -48,6 +51,7 @@ export const buildProblemDetails = (
   // Filled by the RequestContext in T3.05b.
   correlationId: null,
   detail: input.detail,
+  ...(input.errors === undefined ? {} : { errors: input.errors }),
   instance: pathOf(input.url),
   status: input.status,
   timestamp: now.toISOString(),
