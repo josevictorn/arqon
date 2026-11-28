@@ -82,7 +82,7 @@ flowchart LR
 | [T3.05a](./tasks/T3.05a-prisma-module-outbox-schema.md) | `PrismaModule` (Prisma 7) + schema `outbox_events` + papel de runtime sem `BYPASSRLS` + schema PG isolado por worker (int) | T3.01 | 0003, 0007, 0014, 0017, 0031 | ✅ |
 | [T3.05b](./tasks/T3.05b-request-context-als.md) | `RequestContext` (`AsyncLocalStorage`) + `x-correlation-id` por requisição | T3.02 | 0009, 0013, 0016, 0019 | ✅ |
 | [T3.05c](./tasks/T3.05c-prisma-unit-of-work.md) | `UnitOfWork` + `PrismaUnitOfWork` (ALS do `tx`, dispatch de Domain Events, Outbox + `pg_notify`, `app.current_tenant_id` para RLS) | T3.05a, T3.05b | 0007, 0009, 0017, 0019, 0023, 0025, 0030 | ✅ |
-| [T3.06](./tasks/T3.06-mongo-read-module.md) | `MongoReadModule` + `MongoReadService` + registro/sincronização de índices de views + DB Mongo isolado por worker (int) | T3.01 | 0003, 0011 | 📝 |
+| [T3.06](./tasks/T3.06-mongo-read-module.md) | `MongoReadModule` + `MongoReadService` + registro/sincronização de índices de views + DB Mongo isolado por worker (int) | T3.01 | 0003, 0011 | ✅ |
 | [T3.07](./tasks/T3.07-redis-cache-lock.md) | `RedisModule` + `CacheGateway` adapter + `DistributedLockService` + prefixo Redis isolado por worker (int) | T3.01 | 0003, 0012, 0016 | 📝 |
 | [T3.08a](./tasks/T3.08a-canonical-logging.md) | Logging: `nestjs-pino`, Canonical Log Line HTTP, `LoggerPort` / `LogContextPort`, redact, sampling e logs de ciclo de vida | T3.02, T3.05b | 0006, 0013 | 📝 |
 | [T3.08b](./tasks/T3.08b-opentelemetry-tracing.md) | OTel `instrumentation.ts` (HTTP, Nest, Prisma, Mongo, Redis) + `traceId`/`spanId` nos logs | T3.08a, T3.05a, T3.06, T3.07 | 0006, 0012, 0013 | 📝 |

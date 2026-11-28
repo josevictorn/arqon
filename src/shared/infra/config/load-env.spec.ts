@@ -71,6 +71,7 @@ describe("parseEnv", () => {
     ["OTEL_EXPORTER_OTLP_ENDPOINT", "not-a-url"],
     ["TRUST_PROXY", "maybe"],
     ["API_DOCS_ENABLED", "sometimes"],
+    ["MONGO_SYNC_INDEXES_ON_BOOT", "maybe"],
   ])("rejects %s=%s naming the key, never the value", (key, value) => {
     const issues = issuesOf({ ...ENV_EXAMPLE, [key]: value });
 
@@ -116,6 +117,7 @@ describe("parseEnv", () => {
       LOG_LEVEL: "info",
       LOG_READ_SAMPLE_RATE: 1,
       LOG_SLOW_THRESHOLD_MS: 500,
+      MONGO_SYNC_INDEXES_ON_BOOT: true,
       MONGODB_URI: "mongodb://localhost:27017/acme?replicaSet=rs0",
       NODE_ENV: "production",
       OTEL_EXPORTER_OTLP_ENDPOINT: "http://localhost:4318",
@@ -133,6 +135,17 @@ describe("parseEnv", () => {
     const result = parseEnv({ ...VALID, TRUST_PROXY: raw });
 
     expect(result.isRight() && result.value.TRUST_PROXY).toBe(expected);
+  });
+
+  it.each([
+    ["true", true],
+    ["false", false],
+  ])("parses MONGO_SYNC_INDEXES_ON_BOOT=%s as a boolean", (raw, expected) => {
+    const result = parseEnv({ ...VALID, MONGO_SYNC_INDEXES_ON_BOOT: raw });
+
+    expect(result.isRight() && result.value.MONGO_SYNC_INDEXES_ON_BOOT).toBe(
+      expected
+    );
   });
 
   it.each([

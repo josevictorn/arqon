@@ -61,6 +61,7 @@ export const envSchema = z
       .int()
       .positive()
       .default(DEFAULT_LOG_SLOW_THRESHOLD_MS),
+    MONGO_SYNC_INDEXES_ON_BOOT: z.stringbool().default(true),
     MONGODB_URI: z.string().regex(MONGODB_URI_PATTERN),
     NODE_ENV: z.enum(NODE_ENVS).default("development"),
     OTEL_EXPORTER_OTLP_ENDPOINT: z.url({ protocol: HTTP_PROTOCOL }),
