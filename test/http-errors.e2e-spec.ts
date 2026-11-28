@@ -10,10 +10,12 @@ import {
 const PROBLEM_JSON = "application/problem+json; charset=utf-8";
 const ALLOWED_ORIGIN = "http://allowed.test";
 const ISO_UTC_TIMESTAMP = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/u;
+const UUID_V7 =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/u;
 
 const problemShape = (status: number, title: string, code: string) => ({
   code,
-  correlationId: null,
+  correlationId: expect.stringMatching(UUID_V7),
   detail: expect.any(String),
   instance: expect.any(String),
   status,

@@ -8,6 +8,7 @@ import {
 
 const input = {
   code: "COMMON.RESOURCE_NOT_FOUND",
+  correlationId: "0190a6b2-3c4d-7e8f-9a0b-1c2d3e4f5a6c",
   detail: "User 'u-1' was not found.",
   status: 404,
   url: "/users/u-1",
@@ -23,6 +24,7 @@ describe("Problem Details OpenAPI schemas", () => {
   it("documents the validation body, errors included", () => {
     const body = buildProblemDetails({
       code: "COMMON.VALIDATION_FAILED",
+      correlationId: null,
       detail: "The request is invalid.",
       errors: [{ code: "too_small", message: "Too small", path: "name" }],
       status: 400,

@@ -20,10 +20,10 @@ export interface ProblemDetails {
 
 export interface ProblemDetailsInput {
   readonly code: string;
+  readonly correlationId: string | null;
   readonly detail: string;
   readonly errors?: readonly ValidationErrorItem[];
   readonly status: number;
-  /** Raw request URL; the query string is dropped (it may carry tokens or PII). */
   readonly url: string;
 }
 
@@ -48,8 +48,7 @@ export const buildProblemDetails = (
   now: Date = new Date()
 ): ProblemDetails => ({
   code: input.code,
-  // Filled by the RequestContext in T3.05b.
-  correlationId: null,
+  correlationId: input.correlationId,
   detail: input.detail,
   ...(input.errors === undefined ? {} : { errors: input.errors }),
   instance: pathOf(input.url),
