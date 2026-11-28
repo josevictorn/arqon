@@ -3,6 +3,7 @@ import {
   ConcurrencyError,
   InvalidEventNameError,
   InvalidUniqueEntityIdError,
+  LockNotAcquiredError,
   NotAllowedError,
   ResourceNotFoundError,
   RouteNotFoundError,
@@ -102,6 +103,18 @@ describe("common errors", () => {
       code: "COMMON.CONCURRENCY_CONFLICT",
       httpStatus: 409,
       i18nKey: "errors.common.concurrency_conflict",
+    });
+  });
+
+  it("LockNotAcquiredError is a 409 without args", () => {
+    const error = new LockNotAcquiredError();
+
+    expect(error).toBeInstanceOf(DomainError);
+    expect(fieldsOf(error)).toEqual({
+      args: {},
+      code: "COMMON.LOCK_NOT_ACQUIRED",
+      httpStatus: 409,
+      i18nKey: "errors.common.lock_not_acquired",
     });
   });
 });

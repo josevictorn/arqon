@@ -29,6 +29,8 @@ const SLUG_PATTERN = /^[a-z][a-z0-9-]*$/u;
 const HTTP_PROTOCOL = /^https?$/u;
 const POSTGRES_PROTOCOL = /^postgres(?:ql)?$/u;
 const REDIS_PROTOCOL = /^rediss?$/u;
+/** Zero or more `segment:` groups, e.g. `staging:` or `test:3:0f9c…:`. */
+const REDIS_KEY_NAMESPACE_PATTERN = /^(?:[a-z0-9_-]+:)*$/u;
 /**
  * Prefix check instead of `z.url()`: the WHATWG URL parser rejects valid
  * multi-host replica set URIs such as `mongodb://h1:27017,h2:27017/db`.
@@ -67,6 +69,14 @@ export const envSchema = z
     OTEL_EXPORTER_OTLP_ENDPOINT: z.url({ protocol: HTTP_PROTOCOL }),
     OTEL_SERVICE_NAME: z.string().trim().min(1).optional(),
     PORT: z.coerce.number().int().min(1).max(MAX_PORT).default(DEFAULT_PORT),
+    /**
+     * Optional namespace before `${APP_SLUG}:` in every Redis key (T3.07):
+     * separates environments sharing one Redis and isolates test workers.
+     */
+    REDIS_KEY_NAMESPACE: z
+      .string()
+      .regex(REDIS_KEY_NAMESPACE_PATTERN)
+      .default(""),
     REDIS_URL: z.url({ protocol: REDIS_PROTOCOL }),
     /** Trust `X-Forwarded-*` (only behind a known proxy / load balancer). */
     TRUST_PROXY: z.stringbool().default(false),

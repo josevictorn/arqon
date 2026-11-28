@@ -4,6 +4,7 @@
   "internal_error": "An unexpected error occurred. Please try again later.",
   "invalid_event_name": "'{value}' is not a valid event name. Expected format: <context>.<aggregate>.<action>.v<N>.",
   "invalid_id": "'{value}' is not a valid identifier.",
+  "lock_not_acquired": "Another operation is in progress on this resource. Try again shortly.",
   "malformed_request": "The request body is malformed.",
   "method_not_allowed": "The HTTP method is not allowed for this route.",
   "not_allowed": "You are not allowed to perform this action.",

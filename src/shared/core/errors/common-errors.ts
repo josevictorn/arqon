@@ -83,3 +83,17 @@ export class ConcurrencyError extends DomainError {
     });
   }
 }
+
+/**
+ * Another operation holds the distributed lock of the resource (T3.07). No
+ * `args` on purpose: lock keys are internal and must not reach the response.
+ */
+export class LockNotAcquiredError extends DomainError {
+  constructor() {
+    super({
+      code: "COMMON.LOCK_NOT_ACQUIRED",
+      httpStatus: 409,
+      i18nKey: "errors.common.lock_not_acquired",
+    });
+  }
+}

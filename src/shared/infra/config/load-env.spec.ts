@@ -63,6 +63,8 @@ describe("parseEnv", () => {
     ["DATABASE_URL", "mysql://x"],
     ["MONGODB_URI", "postgresql://x"],
     ["REDIS_URL", "memcached://x"],
+    ["REDIS_KEY_NAMESPACE", "no-trailing-colon"],
+    ["REDIS_KEY_NAMESPACE", "Upper:"],
     ["LOG_READ_SAMPLE_RATE", "2"],
     ["LOG_SLOW_THRESHOLD_MS", "-5"],
     ["LOG_LEVEL", "verbose"],
@@ -123,10 +125,22 @@ describe("parseEnv", () => {
       OTEL_EXPORTER_OTLP_ENDPOINT: "http://localhost:4318",
       OTEL_SERVICE_NAME: "acme-cloud-api",
       PORT: 3000,
+      REDIS_KEY_NAMESPACE: "",
       REDIS_URL: "redis://localhost:6379",
       TRUST_PROXY: false,
     });
   });
+
+  it.each(["staging:", "test:3:0f9c1d2e:"])(
+    "accepts REDIS_KEY_NAMESPACE=%s",
+    (namespace) => {
+      const result = parseEnv({ ...VALID, REDIS_KEY_NAMESPACE: namespace });
+
+      expect(result.isRight() && result.value.REDIS_KEY_NAMESPACE).toBe(
+        namespace
+      );
+    }
+  );
 
   it.each([
     ["true", true],

@@ -3,6 +3,7 @@ import { afterAll, beforeAll } from "vitest";
 import { loadEnvFile } from "@/shared/infra/config/load-env";
 import { isolateMongoDatabase } from "@/test/support/mongo";
 import { isolatePostgresSchema } from "@/test/support/postgres";
+import { isolateRedisNamespace } from "@/test/support/redis";
 
 // T3.01: test defaults first, so they win over the files below
 // (`loadEnvFile` never overwrites a variable that is already set).
@@ -19,13 +20,21 @@ loadEnvFile(".env.example");
 // `beforeAll` and is dropped after its `afterAll` (hooks run as a stack), so
 // read `DATABASE_URL` inside hooks, never at module top level.
 // T3.06: same for MongoDB, a database `test_<worker>_<uuid>` per file
-// (`MONGODB_URI`), dropped at the end. Redis isolation: T3.07.
+// (`MONGODB_URI`), dropped at the end.
+// T3.07: same for Redis, a key namespace `test:<worker>:<uuid>:` per file
+// (`REDIS_KEY_NAMESPACE`), cleaned by `SCAN` + `UNLINK` at the end.
 let dropPostgresSchema: (() => Promise<void>) | undefined;
 let dropMongoDatabase: (() => Promise<void>) | undefined;
+let dropRedisNamespace: (() => Promise<void>) | undefined;
 beforeAll(async () => {
   dropMongoDatabase = isolateMongoDatabase();
+  dropRedisNamespace = isolateRedisNamespace();
   dropPostgresSchema = await isolatePostgresSchema();
 }, 60_000);
 afterAll(async () => {
-  await Promise.all([dropPostgresSchema?.(), dropMongoDatabase?.()]);
+  await Promise.all([
+    dropPostgresSchema?.(),
+    dropMongoDatabase?.(),
+    dropRedisNamespace?.(),
+  ]);
 });
