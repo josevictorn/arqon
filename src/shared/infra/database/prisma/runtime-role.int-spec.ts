@@ -50,7 +50,7 @@ describe("PostgreSQL runtime role (int)", () => {
     const orgB = UniqueEntityID.create().toString();
 
     const selectAsRuntime = (tenantId?: string) =>
-      prisma.client.$transaction(async (tx) => {
+      prisma.rootClient.$transaction(async (tx) => {
         if (tenantId !== undefined) {
           await tx.$queryRaw`SELECT set_config('app.current_tenant_id', ${tenantId}, true)`;
         }
