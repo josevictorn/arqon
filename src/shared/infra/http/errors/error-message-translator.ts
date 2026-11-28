@@ -1,5 +1,4 @@
 import type { ArgumentsHost } from "@nestjs/common";
-import { Injectable } from "@nestjs/common";
 import type {
   DomainErrorArgs,
   DomainErrorI18nKey,
@@ -13,14 +12,8 @@ export interface TranslatableMessage {
 /**
  * Port used by the `GlobalDomainExceptionFilter` to build `detail`.
  * `host` gives access to the request (e.g. `Accept-Language`).
+ * Implemented by `NestI18nErrorMessageTranslator` (`src/shared/infra/i18n`).
  */
 export abstract class ErrorMessageTranslator {
   abstract translate(message: TranslatableMessage, host: ArgumentsHost): string;
-}
-
-@Injectable()
-export class I18nKeyErrorMessageTranslator extends ErrorMessageTranslator {
-  translate(message: TranslatableMessage): string {
-    return message.i18nKey;
-  }
 }

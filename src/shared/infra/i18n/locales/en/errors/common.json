@@ -1,0 +1,15 @@
+{
+  "bad_request": "The request could not be processed.",
+  "concurrency_conflict": "{resource} '{id}' was changed by another request. Reload it and try again.",
+  "internal_error": "An unexpected error occurred. Please try again later.",
+  "invalid_event_name": "'{value}' is not a valid event name. Expected format: <context>.<aggregate>.<action>.v<N>.",
+  "invalid_id": "'{value}' is not a valid identifier.",
+  "malformed_request": "The request body is malformed.",
+  "method_not_allowed": "The HTTP method is not allowed for this route.",
+  "not_allowed": "You are not allowed to perform this action.",
+  "payload_too_large": "The request body exceeds the size limit.",
+  "resource_not_found": "{resource} '{id}' was not found.",
+  "route_not_found": "The requested route does not exist.",
+  "unsupported_media_type": "The request content type is not supported.",
+  "validation_failed": "The request is invalid. Check the errors field for details."
+}

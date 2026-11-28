@@ -14,8 +14,14 @@ Infra transversal: config, HTTP, persistência, observabilidade. Módulos consom
 - `DomainErrorHttpException` estende `Error` de propósito (exceção da fronteira, não `DomainError`); só o `unwrapOrThrow` a cria.
 - O corpo nunca tem `stack`, `cause`, `args` nem a mensagem de exceção não-`DomainError`. `5xx` é sempre `COMMON.INTERNAL_ERROR` com `detail` genérico.
 - Código de erro de plataforma (`5xx`, `405`, `413`, `415`...) fica em `http/errors/http-platform-errors.ts`, nunca como `DomainError`.
-- `detail` vem do `ErrorMessageTranslator` (hoje devolve o `i18nKey`; a T3.03 troca por `nestjs-i18n`).
+- `detail` vem do `ErrorMessageTranslator`, implementado por `NestI18nErrorMessageTranslator` (`i18n/`).
 - O filtro não loga: guarda `{ status, code, exception }` em `getHttpErrorContext(request)` para o canonical log.
+
+## i18n (T3.03)
+- Dicionários em `i18n/locales/<lang>/errors/<ctx>.json`; o caminho vira o prefixo da chave (`en/errors/common.json` → `errors.common.*`). Módulo novo = `errors/<ctx>.json` em `en` **e** `pt-BR`.
+- Idioma só pelo `Accept-Language` (`pt*` → `pt-BR`, `en*` → `en`, resto → `en`). Placeholders `{nome}` = chaves de `DomainError.args`; `null` vira `""`.
+- `i18n/locales.spec.ts` barra: chave só em um idioma, `i18nKey` do código sem tradução, placeholder divergente. Ele lê o código com regex: mantenha `i18nKey: "errors.…"` **literal**, nunca montado dinamicamente.
+- Os `.json` vão para o `dist` pelo `assets` do `nest-cli.json`; pasta nova de locales fora de `i18n/locales/` não é copiada.
 
 ## Testes
 - Unit ao lado do arquivo (`*.spec.ts`). e2e sobe o app com `createHttpTestApp()` (`test/support/`); rotas fake ficam em `test/support/http-fixtures.module.ts`, nunca em `src/`.

@@ -11,7 +11,7 @@ export class PlanQuotaExceededError extends DomainError {
   constructor(feature: string, limit: number) {
     super({
       code: 'BILLING.PLAN_QUOTA_EXCEEDED',
-      i18nKey: 'billing.errors.plan_quota_exceeded',
+      i18nKey: 'errors.billing.plan_quota_exceeded',
       args: { feature, limit },
       httpStatus: 403,
     })
@@ -39,3 +39,13 @@ export class PlanQuotaExceededError extends DomainError {
 - `traceId`, `correlationId` e `timestamp` sempre existem (`null` quando não há valor).
 - Erros de validação acrescentam `errors: [{ path, code, message }]`.
 - O corpo nunca contém `stack`, `cause`, `args` nem a mensagem de uma exceção que não seja `DomainError`.
+
+## Dicionários e resolução do idioma (T3.03)
+
+- **Biblioteca:** `nestjs-i18n`, configurada em `src/shared/infra/i18n/i18n-config.module.ts`. O `NestI18nErrorMessageTranslator` implementa a porta `ErrorMessageTranslator` usada pelo filtro.
+- **Arquivos:** `src/shared/infra/i18n/locales/<lang>/errors/<ctx>.json`, um arquivo por contexto. O caminho vira o prefixo da chave: `en/errors/common.json` contém `resource_not_found` e responde por `errors.common.resource_not_found`. Cada módulo cria o seu (`errors/iam.json`, `errors/billing.json`...), sempre em `en` **e** `pt-BR`.
+- **Idioma:** só pelo header `Accept-Language` (o locale salvo no perfil do usuário fica para depois). `pt`, `pt-BR` e `pt-*` → `pt-BR`; `en` e `en-*` → `en`; ausente ou não suportado (ex.: `fr`) → `en`.
+- **Interpolação:** os `args` do `DomainError` preenchem os placeholders `{nome}` da mensagem (`"{resource} '{id}' não foi encontrado."`). Um arg `null` aparece como texto vazio, nunca como `"null"`.
+- **Chave sem tradução:** o `detail` sai com a própria chave. O teste abaixo impede que isso chegue ao `main`.
+- **Paridade (`src/shared/infra/i18n/locales.spec.ts`):** falha se uma chave existir em só um idioma, se um `i18nKey: "errors.…"` literal do código não tiver tradução ou se os placeholders de uma chave diferirem entre os idiomas. Como ele lê o código-fonte com regex, o `i18nKey` precisa ser um literal de string.
+- **Build:** o `nest-cli.json` copia os `.json` para o `dist` (`assets` + `watchAssets`).
