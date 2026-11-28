@@ -161,6 +161,41 @@ Utilizamos dois níveis de eventos com responsabilidades distintas:
 | **1. Domain Event** | **Intra-módulo** (Dentro do mesmo Bounded Context) | Em memória: o agregado guarda os eventos e o `UnitOfWork` os entrega via `DomainEventDispatcher` (instância, sem estado global — ver [ADR-0025](../decisions/0025-dispatcher-de-domain-events-por-instancia.md)) dentro da mesma transação do PostgreSQL. | Quando uma alteração em um Agregado precisa acionar uma regra imediata no **mesmo módulo** na mesma transação ACID. |
 | **2. Integration Event** | **Inter-módulos**, **Projectors MongoDB** e **Sistemas Externos** | **Tabela Outbox (PostgreSQL)** → **Outbox Relay Worker** → **Apache Kafka** (com Schema Registry). | Para alimentar os **Projectors do MongoDB (CQRS Read Side)** e acionar outros módulos (`notifications`, `audit`, `billing`) de forma desacoplada e resiliente. |
 
+### Contrato do `UnitOfWork` ([ADR-0030](../decisions/0030-contrato-do-unit-of-work.md))
+
+Todo Command que altera agregado roda dentro de `uow.execute`. O contrato fica em `src/shared/application/unit-of-work.ts`, e o `PrismaUnitOfWork` em `src/shared/infra/database/prisma/`.
+
+```ts
+abstract class UnitOfWork {
+  execute<L, R>(work: () => Promise<Either<L, R>>): Promise<Either<L | ConcurrencyError, R>>;
+  track(aggregate: AggregateRoot<unknown>): void;
+  addIntegrationEvent(contract, { aggregateId, aggregateVersion, payload }): void;
+}
+
+// Command
+return this.uow.execute(async () => {
+  const member = Member.invite(input);          // registra Domain Events
+  await this.members.save(member);              // usa o tx via PrismaService.client
+  this.uow.track(member);
+  this.uow.addIntegrationEvent(memberInvitedV1, {
+    aggregateId: member.id.toString(),
+    aggregateVersion: member.version + 1,       // a versão que o save grava
+    payload: { memberId: member.id.toString() },
+  });
+  return right({ id: member.id.toString() });
+});
+```
+
+Ordem fixa dentro da transação: `set_config` do tenant (ou `SYSTEM_BYPASS` para ator `SYSTEM`) → `work` → laço de dispatch dos Domain Events dos agregados rastreados (até 10 rodadas) → `INSERT` em `outbox_events` → um `pg_notify('outbox_new_event', '')` → `COMMIT`.
+
+| Situação | Resultado |
+| :--- | :--- |
+| `work` devolve `Right` | commit, devolve o `Right` |
+| `work` devolve `Left` | rollback, devolve o mesmo `Left` |
+| Repositório lança `OptimisticLockException` | rollback, `left(ConcurrencyError)` (`409`) |
+| Outra exceção (inclusive handler que falha ou payload fora do contrato) | rollback, relança |
+| `execute` aninhado | junta-se à transação externa; `Left`/exceção interna marca *rollback-only*, e o externo que devolve `Right` recebe `UnitOfWorkRollbackOnlyError` |
+
 ### Fluxo de Resiliência do Transactional Outbox + Kafka + DLQ
 
 ```mermaid
@@ -175,8 +210,8 @@ sequenceDiagram
     participant Cons as Consumer / Projector (MongoDB & Notifications)
     participant DLQ as Kafka DLQ Topic
 
-    UC->>UoW: executeInTransaction(save Member + add IntegrationEvent)
-    UoW->>DB: BEGIN TRANSACTION
+    UC->>UoW: uow.execute(save Member + track + addIntegrationEvent)
+    UoW->>DB: BEGIN TRANSACTION + set_config('app.current_tenant_id', …, true)
     UoW->>DB: INSERT INTO members ...
     UoW->>DB: INSERT INTO outbox_events (topic, version, payload, status='PENDING') + pg_notify('outbox_new_event')
     UoW->>DB: COMMIT

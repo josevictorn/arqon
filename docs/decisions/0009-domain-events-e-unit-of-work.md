@@ -1,6 +1,6 @@
 # ADR-0009: Dispatch de Domain Events e UnitOfWork com Prisma
 
-- **Status:** Aceito — complementado por [ADR-0025](./0025-dispatcher-de-domain-events-por-instancia.md) (dispatcher de instância no lugar do `DomainEvents` estático)
+- **Status:** Aceito — complementado por [ADR-0025](./0025-dispatcher-de-domain-events-por-instancia.md) (dispatcher de instância no lugar do `DomainEvents` estático) e por [ADR-0030](./0030-contrato-do-unit-of-work.md) (contrato do `UnitOfWork`; a regra 2 passa a valer para todo Command que altera agregado)
 - **Data:** 2026-10-31
 - **Decisores:** José Victor
 - **Tasks relacionadas:** T2.03, T3.05

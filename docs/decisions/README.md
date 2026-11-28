@@ -39,6 +39,7 @@ Este é o **lugar único** para entender *por que* o boilerplate é como é. Lei
 | [0027](./0027-uuidv7-com-biblioteca-uuid.md) | Gerar UUIDv7 com a biblioteca `uuid` (monotônica), importada só por `UniqueEntityID` | ✅ Aceito | — | 2026-11-03 |
 | [0028](./0028-verify-com-gate-de-cobertura.md) | `pnpm verify` roda `test:cov` com gate 100% de cobertura em `src/shared/core/**` | ✅ Aceito | — | 2026-11-03 |
 | [0029](./0029-formato-do-erro-http-e-either-para-http.md) | Erros HTTP em Problem Details (RFC 9457) e `Either` → HTTP via `unwrapOrThrow` | ✅ Aceito | — | 2026-11-23 |
+| [0030](./0030-contrato-do-unit-of-work.md) | Contrato do `UnitOfWork`: obrigatório em todo Command que altera agregado, rollback em `Left`, locking otimista → `ConcurrencyError`, `addIntegrationEvent(contract, …)` e `execute` aninhado sem savepoint | ✅ Aceito | — | 2026-11-28 |
 | [0031](./0031-papel-de-runtime-postgres-sem-bypassrls.md) | Separar papel de migrations (owner) do papel de runtime do PostgreSQL, sem `SUPERUSER`/`BYPASSRLS` | ✅ Aceito | — | 2026-11-28 |
 
 Legenda: ✅ Aceito · ⏳ Proposto · ❌ Rejeitado · ♻️ Substituído
