@@ -12,6 +12,7 @@ import { describe, expect, it } from "vitest";
 const ROOT = process.cwd();
 const NESTED_DIRS = [
   "src/shared/core",
+  "src/shared/infra",
   "src/modules",
   "src/integrations",
   "test",

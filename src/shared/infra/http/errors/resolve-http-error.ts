@@ -1,0 +1,68 @@
+import { HttpException, HttpStatus } from "@nestjs/common";
+import { RouteNotFoundError } from "@/shared/core/errors/common-errors";
+import type {
+  DomainErrorArgs,
+  DomainErrorCode,
+  DomainErrorI18nKey,
+} from "@/shared/core/errors/domain-error";
+import { DomainErrorHttpException } from "./domain-error-http.exception";
+import {
+  type HttpPlatformError,
+  INTERNAL_ERROR,
+  platformErrorFor,
+} from "./http-platform-errors";
+
+export interface ResolvedHttpError {
+  readonly args: DomainErrorArgs;
+  readonly code: DomainErrorCode;
+  readonly i18nKey: DomainErrorI18nKey;
+  readonly status: number;
+}
+
+const NO_ARGS: DomainErrorArgs = Object.freeze({});
+
+const fromPlatform = (
+  status: number,
+  error: HttpPlatformError
+): ResolvedHttpError => ({
+  args: NO_ARGS,
+  code: error.code,
+  i18nKey: error.i18nKey,
+  status,
+});
+
+const INTERNAL: ResolvedHttpError = fromPlatform(
+  HttpStatus.INTERNAL_SERVER_ERROR,
+  INTERNAL_ERROR
+);
+
+const isClientErrorStatus = (status: number): boolean =>
+  Number.isInteger(status) && status >= 400 && status < 500;
+
+const statusCodeOf = (exception: unknown): number | undefined => {
+  if (exception instanceof HttpException) {
+    return exception.getStatus();
+  }
+  if (exception instanceof Error && "statusCode" in exception) {
+    const { statusCode } = exception;
+    return typeof statusCode === "number" ? statusCode : undefined;
+  }
+  return undefined;
+};
+
+export const resolveHttpError = (exception: unknown): ResolvedHttpError => {
+  if (exception instanceof DomainErrorHttpException) {
+    const { args, code, httpStatus, i18nKey } = exception.domainError;
+    return { args, code, i18nKey, status: httpStatus };
+  }
+
+  const status = statusCodeOf(exception);
+  if (status === undefined || !isClientErrorStatus(status)) {
+    return INTERNAL;
+  }
+  if (status === HttpStatus.NOT_FOUND) {
+    const { args, code, i18nKey } = new RouteNotFoundError();
+    return { args, code, i18nKey, status };
+  }
+  return fromPlatform(status, platformErrorFor(status));
+};

@@ -66,6 +66,8 @@ export const envSchema = z
     OTEL_SERVICE_NAME: z.string().trim().min(1).optional(),
     PORT: z.coerce.number().int().min(1).max(MAX_PORT).default(DEFAULT_PORT),
     REDIS_URL: z.url({ protocol: REDIS_PROTOCOL }),
+    /** Trust `X-Forwarded-*` (only behind a known proxy / load balancer). */
+    TRUST_PROXY: z.stringbool().default(false),
   })
   .transform(({ LOG_LEVEL, OTEL_SERVICE_NAME, ...env }) => ({
     ...env,

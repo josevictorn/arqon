@@ -1,23 +1,12 @@
-import {
-  FastifyAdapter,
-  type NestFastifyApplication,
-} from "@nestjs/platform-fastify";
-import { Test } from "@nestjs/testing";
+import type { NestFastifyApplication } from "@nestjs/platform-fastify";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { AppModule } from "../src/app.module";
+import { createHttpTestApp } from "@/test/support/create-http-test-app";
 
 describe("GET /health/live", () => {
   let app: NestFastifyApplication;
 
   beforeAll(async () => {
-    const moduleRef = await Test.createTestingModule({
-      imports: [AppModule],
-    }).compile();
-    app = moduleRef.createNestApplication<NestFastifyApplication>(
-      new FastifyAdapter()
-    );
-    await app.init();
-    await app.getHttpAdapter().getInstance().ready();
+    app = await createHttpTestApp();
   });
 
   afterAll(async () => {

@@ -70,7 +70,7 @@ Todos são scripts reais do `package.json` (garantido por `test/infra/agents-md.
 - **Onde fica cada teste:** unit `src/**/*.spec.ts`, integração `src/**/*.int-spec.ts`, e2e `test/**/*.e2e-spec.ts`. Fora desses globs o teste não roda.
 - **`test/architecture/fixtures/` viola as regras de propósito** (prova o `arch:check`) e é excluído de Biome, `tsc` e dependency-cruiser. Não "conserte" nem importe esses arquivos.
 - **MongoDB 8 não sobe em kernel Linux `6.19`–`7.0.13`** (Docker Desktop antigo). Veja "Troubleshooting" no [README](./README.md).
-- **Regras por pasta:** `src/shared/core`, `src/modules`, `src/integrations` e `test` têm `AGENTS.md` próprio (com symlinks `CLAUDE.md`/`GEMINI.md`). Leia o da pasta que vai editar.
+- **Regras por pasta:** `src/shared/core`, `src/shared/infra`, `src/modules`, `src/integrations` e `test` têm `AGENTS.md` próprio (com symlinks `CLAUDE.md`/`GEMINI.md`). Leia o da pasta que vai editar.
 
 ## Onde está cada coisa
 

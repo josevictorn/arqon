@@ -9,6 +9,7 @@
 
 ## Onde fica cada coisa
 - `test/setup-{unit,int,e2e}.ts`: setup por nível (isolamento por schema/DB chega na T3.11).
+- `test/support/`: `createHttpTestApp()` (e2e com o mesmo setup HTTP do `main.ts`) e rotas fake (`http-fixtures.module.ts`), para não criar rota de teste em `src/`.
 - `test/fakes/`: Fake Gateways (`FakePaymentGateway`, `FakeStorage`, `FakeEventBus`).
 - `test/factories/`: builders de entidades e read models (dados com `@faker-js/faker`).
 - Importe utilitários de `test/` pelo alias `@/test/*` (ex.: `@/test/factories/...`). **Não** use `@test/*`: o `noUndeclaredDependencies` do Biome lê `@test/x` como pacote npm com escopo e quebra o lint.
