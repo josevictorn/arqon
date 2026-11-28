@@ -1,0 +1,160 @@
+import type { ArgumentsHost } from "@nestjs/common";
+import { NotFoundException } from "@nestjs/common";
+import { describe, expect, it, vi } from "vitest";
+import { ResourceNotFoundError } from "@/shared/core/errors/common-errors";
+import { DomainErrorHttpException } from "./domain-error-http.exception";
+import {
+  ErrorMessageTranslator,
+  I18nKeyErrorMessageTranslator,
+  type TranslatableMessage,
+} from "./error-message-translator";
+import { GlobalDomainExceptionFilter } from "./global-domain-exception.filter";
+import { getHttpErrorContext } from "./http-error-context";
+
+interface FakeReply {
+  body?: string;
+  headers: Record<string, string>;
+  sent: boolean;
+  statusCode?: number;
+}
+
+const setup = (options: { sent?: boolean; url?: string } = {}) => {
+  const request = { url: options.url ?? "/users/u-1?include=roles" };
+  const reply: FakeReply = { headers: {}, sent: options.sent ?? false };
+  const fastifyReply = {
+    header(name: string, value: string) {
+      reply.headers[name] = value;
+      return this;
+    },
+    send(body: string) {
+      reply.body = body;
+      reply.sent = true;
+      return this;
+    },
+    get sent() {
+      return reply.sent;
+    },
+    status(code: number) {
+      reply.statusCode = code;
+      return this;
+    },
+  };
+  const host = {
+    switchToHttp: () => ({
+      getRequest: () => request,
+      getResponse: () => fastifyReply,
+    }),
+  } as unknown as ArgumentsHost;
+
+  return { host, reply, request };
+};
+
+const bodyOf = (reply: FakeReply) => JSON.parse(reply.body ?? "null");
+
+describe("GlobalDomainExceptionFilter", () => {
+  const filter = new GlobalDomainExceptionFilter(
+    new I18nKeyErrorMessageTranslator()
+  );
+
+  it("renders DomainErrorHttpException with the DomainError status and code", () => {
+    const { host, reply, request } = setup();
+    const exception = new DomainErrorHttpException(
+      new ResourceNotFoundError("User", "u-1")
+    );
+
+    filter.catch(exception, host);
+
+    expect(reply.statusCode).toBe(404);
+    expect(reply.headers["content-type"]).toBe(
+      "application/problem+json; charset=utf-8"
+    );
+    expect(bodyOf(reply)).toEqual({
+      code: "COMMON.RESOURCE_NOT_FOUND",
+      correlationId: null,
+      detail: "errors.common.resource_not_found",
+      instance: "/users/u-1",
+      status: 404,
+      timestamp: expect.any(String),
+      title: "Not Found",
+      traceId: null,
+      type: "about:blank",
+    });
+    expect(reply.body).not.toContain("stack");
+    expect(reply.body).not.toContain("args");
+    expect(getHttpErrorContext(request)).toEqual({
+      code: "COMMON.RESOURCE_NOT_FOUND",
+      exception,
+      status: 404,
+    });
+  });
+
+  it("renders a Nest HttpException with the equivalent COMMON code", () => {
+    const { host, reply } = setup({ url: "/missing" });
+
+    filter.catch(new NotFoundException("Cannot GET /missing"), host);
+
+    expect(reply.statusCode).toBe(404);
+    expect(bodyOf(reply)).toMatchObject({
+      code: "COMMON.ROUTE_NOT_FOUND",
+      detail: "errors.common.route_not_found",
+      instance: "/missing",
+    });
+    expect(reply.body).not.toContain("Cannot GET");
+  });
+
+  it("renders an unknown exception as 500 without leaking its message", () => {
+    const { host, reply, request } = setup();
+    const exception = new Error("db password=secret");
+
+    filter.catch(exception, host);
+
+    expect(reply.statusCode).toBe(500);
+    expect(bodyOf(reply)).toMatchObject({
+      code: "COMMON.INTERNAL_ERROR",
+      detail: "errors.common.internal_error",
+      status: 500,
+      title: "Internal Server Error",
+    });
+    expect(reply.body).not.toContain("secret");
+    expect(reply.body).not.toContain("stack");
+    expect(getHttpErrorContext(request)).toMatchObject({
+      exception,
+      status: 500,
+    });
+  });
+
+  it("builds detail through the ErrorMessageTranslator port", () => {
+    const translate = vi.fn(
+      (message: TranslatableMessage) => `translated:${message.i18nKey}`
+    );
+    class FakeTranslator extends ErrorMessageTranslator {
+      translate = translate;
+    }
+    const { host, reply } = setup();
+
+    new GlobalDomainExceptionFilter(new FakeTranslator()).catch(
+      new DomainErrorHttpException(new ResourceNotFoundError("User", "u-1")),
+      host
+    );
+
+    expect(translate).toHaveBeenCalledWith(
+      {
+        args: { id: "u-1", resource: "User" },
+        i18nKey: "errors.common.resource_not_found",
+      },
+      host
+    );
+    expect(bodyOf(reply).detail).toBe(
+      "translated:errors.common.resource_not_found"
+    );
+  });
+
+  it("does not write when the reply was already sent", () => {
+    const { host, reply, request } = setup({ sent: true });
+
+    filter.catch(new Error("late"), host);
+
+    expect(reply.body).toBeUndefined();
+    expect(getHttpErrorContext(request)).toMatchObject({ status: 500 });
+  });
+});

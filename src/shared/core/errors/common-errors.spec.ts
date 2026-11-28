@@ -5,6 +5,8 @@ import {
   InvalidUniqueEntityIdError,
   NotAllowedError,
   ResourceNotFoundError,
+  RouteNotFoundError,
+  ValidationFailedError,
 } from "./common-errors";
 import { DomainError } from "./domain-error";
 
@@ -28,6 +30,30 @@ describe("common errors", () => {
       code: "COMMON.RESOURCE_NOT_FOUND",
       httpStatus: 404,
       i18nKey: "errors.common.resource_not_found",
+    });
+  });
+
+  it("RouteNotFoundError is a 404 without args", () => {
+    const error = new RouteNotFoundError();
+
+    expect(error).toBeInstanceOf(DomainError);
+    expect(fieldsOf(error)).toEqual({
+      args: {},
+      code: "COMMON.ROUTE_NOT_FOUND",
+      httpStatus: 404,
+      i18nKey: "errors.common.route_not_found",
+    });
+  });
+
+  it("ValidationFailedError is a 400 without args", () => {
+    const error = new ValidationFailedError();
+
+    expect(error).toBeInstanceOf(DomainError);
+    expect(fieldsOf(error)).toEqual({
+      args: {},
+      code: "COMMON.VALIDATION_FAILED",
+      httpStatus: 400,
+      i18nKey: "errors.common.validation_failed",
     });
   });
 

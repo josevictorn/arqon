@@ -45,7 +45,14 @@ const envValue = (key: string) =>
   envEntries.find((entry) => entry.key === key)?.value;
 
 const REQUIRED_ENV = {
-  app: ["NODE_ENV", "PORT", "APP_NAME", "APP_SLUG", "CORS_ORIGINS"],
+  app: [
+    "NODE_ENV",
+    "PORT",
+    "APP_NAME",
+    "APP_SLUG",
+    "CORS_ORIGINS",
+    "TRUST_PROXY",
+  ],
   billing: [
     "PAYMENT_DEFAULT_PROVIDER",
     "STRIPE_SECRET_KEY",

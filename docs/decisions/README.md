@@ -38,6 +38,7 @@ Este é o **lugar único** para entender *por que* o boilerplate é como é. Lei
 | [0026](./0026-domain-error-nao-estende-error.md) | `DomainError` não estende `Error` (valor puro devolvido em `Left`, nunca lançado) | ✅ Aceito | — | 2026-11-03 |
 | [0027](./0027-uuidv7-com-biblioteca-uuid.md) | Gerar UUIDv7 com a biblioteca `uuid` (monotônica), importada só por `UniqueEntityID` | ✅ Aceito | — | 2026-11-03 |
 | [0028](./0028-verify-com-gate-de-cobertura.md) | `pnpm verify` roda `test:cov` com gate 100% de cobertura em `src/shared/core/**` | ✅ Aceito | — | 2026-11-03 |
+| [0029](./0029-formato-do-erro-http-e-either-para-http.md) | Erros HTTP em Problem Details (RFC 9457) e `Either` → HTTP via `unwrapOrThrow` | ✅ Aceito | — | 2026-11-23 |
 
 Legenda: ✅ Aceito · ⏳ Proposto · ❌ Rejeitado · ♻️ Substituído
 

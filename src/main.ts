@@ -1,11 +1,10 @@
 import "reflect-metadata";
 import { NestFactory } from "@nestjs/core";
-import {
-  FastifyAdapter,
-  type NestFastifyApplication,
-} from "@nestjs/platform-fastify";
+import type { NestFastifyApplication } from "@nestjs/platform-fastify";
 import { EnvService } from "@/shared/infra/config/env.service";
 import { formatEnvInvalidLine, loadEnv } from "@/shared/infra/config/load-env";
+import { configureHttpApp } from "@/shared/infra/http/bootstrap/configure-http-app";
+import { createFastifyAdapter } from "@/shared/infra/http/bootstrap/create-fastify-adapter";
 import { AppModule } from "./app.module";
 
 async function bootstrap(): Promise<void> {
@@ -18,8 +17,9 @@ async function bootstrap(): Promise<void> {
 
   const app = await NestFactory.create<NestFastifyApplication>(
     AppModule,
-    new FastifyAdapter()
+    createFastifyAdapter(env.value)
   );
+  await configureHttpApp(app);
   app.enableShutdownHooks();
 
   await app.listen(app.get(EnvService).get("PORT"), "0.0.0.0");

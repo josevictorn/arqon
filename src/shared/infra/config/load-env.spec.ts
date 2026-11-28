@@ -69,6 +69,7 @@ describe("parseEnv", () => {
     ["NODE_ENV", "staging"],
     ["CORS_ORIGINS", "http://ok.test,ftp://nope.test"],
     ["OTEL_EXPORTER_OTLP_ENDPOINT", "not-a-url"],
+    ["TRUST_PROXY", "maybe"],
   ])("rejects %s=%s naming the key, never the value", (key, value) => {
     const issues = issuesOf({ ...ENV_EXAMPLE, [key]: value });
 
@@ -119,7 +120,17 @@ describe("parseEnv", () => {
       OTEL_SERVICE_NAME: "acme-cloud-api",
       PORT: 3000,
       REDIS_URL: "redis://localhost:6379",
+      TRUST_PROXY: false,
     });
+  });
+
+  it.each([
+    ["true", true],
+    ["false", false],
+  ])("parses TRUST_PROXY=%s as a boolean", (raw, expected) => {
+    const result = parseEnv({ ...VALID, TRUST_PROXY: raw });
+
+    expect(result.isRight() && result.value.TRUST_PROXY).toBe(expected);
   });
 
   it.each([

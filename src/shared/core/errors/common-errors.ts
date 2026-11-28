@@ -12,6 +12,31 @@ export class ResourceNotFoundError extends DomainError {
   }
 }
 
+/** No route matches the request method and path (ADR-0029). */
+export class RouteNotFoundError extends DomainError {
+  constructor() {
+    super({
+      code: "COMMON.ROUTE_NOT_FOUND",
+      httpStatus: 404,
+      i18nKey: "errors.common.route_not_found",
+    });
+  }
+}
+
+/**
+ * The request does not match the DTO contract (body, query or params).
+ * Always `400`; a business rule that rejects a well-formed value is `422` (ADR-0029).
+ */
+export class ValidationFailedError extends DomainError {
+  constructor() {
+    super({
+      code: "COMMON.VALIDATION_FAILED",
+      httpStatus: 400,
+      i18nKey: "errors.common.validation_failed",
+    });
+  }
+}
+
 /** The actor is not allowed to perform the action. */
 export class NotAllowedError extends DomainError {
   constructor() {

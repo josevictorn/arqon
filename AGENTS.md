@@ -25,7 +25,7 @@ Boilerplate SaaS em **NestJS + Fastify** com DDD, Clean/Hexagonal Architecture e
 - `domain/` é TypeScript puro: zero imports de framework, ORM, driver, Zod ou outras camadas.
 - `application/` depende só de `domain/` e de contratos (abstract classes). Nunca de `infra/` ou `presentation/`.
 - Um módulo **nunca** importa arquivos de outro módulo. Comunicação só via `src/shared/contracts` (Facades e Integration Events).
-- Use cases retornam `Either<DomainError, T>`; não lançam exceção para erro de negócio esperado.
+- Use cases retornam `Either<DomainError, T>`; não lançam exceção para erro de negócio esperado. Controllers convertem com `unwrapOrThrow(result)` e retornam o DTO de sucesso; erros HTTP saem só pelo `GlobalDomainExceptionFilter` em Problem Details (ADR-0029).
 - Commands escrevem no Postgres via `UnitOfWork` + Outbox. Queries leem **só** do MongoDB/Redis. Ninguém publica no Kafka diretamente.
 - Todo projector/consumer é idempotente (ver ADR-0008).
 - Toda chamada externa fica em `src/integrations/` atrás de Gateway + ACL + policy de resiliência.
@@ -70,7 +70,7 @@ Todos são scripts reais do `package.json` (garantido por `test/infra/agents-md.
 - **Onde fica cada teste:** unit `src/**/*.spec.ts`, integração `src/**/*.int-spec.ts`, e2e `test/**/*.e2e-spec.ts`. Fora desses globs o teste não roda.
 - **`test/architecture/fixtures/` viola as regras de propósito** (prova o `arch:check`) e é excluído de Biome, `tsc` e dependency-cruiser. Não "conserte" nem importe esses arquivos.
 - **MongoDB 8 não sobe em kernel Linux `6.19`–`7.0.13`** (Docker Desktop antigo). Veja "Troubleshooting" no [README](./README.md).
-- **Regras por pasta:** `src/shared/core`, `src/modules`, `src/integrations` e `test` têm `AGENTS.md` próprio (com symlinks `CLAUDE.md`/`GEMINI.md`). Leia o da pasta que vai editar.
+- **Regras por pasta:** `src/shared/core`, `src/shared/infra`, `src/modules`, `src/integrations` e `test` têm `AGENTS.md` próprio (com symlinks `CLAUDE.md`/`GEMINI.md`). Leia o da pasta que vai editar.
 
 ## Onde está cada coisa
 
