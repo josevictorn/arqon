@@ -15,5 +15,6 @@ A suíte de testes é dividida em **3 níveis**, todos executados com **Vitest**
 
 - Configuração única em `vitest.config.mts` com 3 `projects` (`unit`, `int`, `e2e`), compilados via `unplugin-swc` (emite `design:paramtypes`; o `.swcrc` é CommonJS para o build, então o plugin sobrescreve para ESM).
 - Localização dos testes: `unit` em `src/**/*.spec.ts`, `int` em `src/**/*.int-spec.ts` e **e2e em `test/**/*.e2e-spec.ts`** (usam o `AppModule` real e `app.inject()` do Fastify).
-- Setups em `test/setup-{unit,int,e2e}.ts` (placeholders até a T3.11).
+- Setups em `test/setup-{unit,int,e2e}.ts`. O isolamento do e2e por arquivo chega na T3.11; até lá o e2e usa o schema `public`, migrado por `pnpm db:deploy`.
+- **PostgreSQL no `int` (T3.05a, [ADR-0031](../decisions/0031-papel-de-runtime-postgres-sem-bypassrls.md)):** o `test/setup-int.ts` chama `test/support/postgres.ts`, que dá a cada arquivo um schema `test_<worker>_<uuid>`. O schema é criado e migrado (`prisma migrate deploy`) pelo owner (`DATABASE_MIGRATION_URL`), e o `DATABASE_URL` passa a apontar para ele (`?schema=`) com o papel de runtime, sem `SUPERUSER`/`BYPASSRLS`. Assim, o RLS vale nos testes. O schema é removido no `afterAll`. Fixtures que precisam furar o RLS usam `withOwnerClient(getTestSchema().migrationUrl, …)`.
 - Comandos: `pnpm test` (todos), `test:unit`, `test:int`, `test:e2e`, `test:cov` (cobertura v8 dos unit). `pnpm verify` inclui `test:unit`.

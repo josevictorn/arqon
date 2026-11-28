@@ -33,7 +33,12 @@ const createProject = (
 export default defineConfig({
   test: {
     coverage: {
-      exclude: ["src/main.ts", "src/**/*.spec.ts", "src/**/*.int-spec.ts"],
+      exclude: [
+        "src/main.ts",
+        "src/**/*.spec.ts",
+        "src/**/*.int-spec.ts",
+        "src/shared/infra/database/prisma/generated/**",
+      ],
       include: ["src/**/*.ts"],
       provider: "v8",
       reporter: ["text", "lcov"],

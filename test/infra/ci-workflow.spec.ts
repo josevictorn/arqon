@@ -98,6 +98,12 @@ describe(".github/workflows/ci.yml", () => {
     expect(integration).toMatch(runs("test:int"));
     expect(integration).toMatch(runs("test:e2e"));
   });
+
+  it("integration migrates the database before the e2e suite (T3.05a)", () => {
+    const deploy = integration.search(runs("db:deploy"));
+    expect(deploy).toBeGreaterThan(-1);
+    expect(deploy).toBeLessThan(integration.search(runs("test:e2e")));
+  });
 });
 
 /** Splits `updates:` into `{ ecosystem -> body }`. */

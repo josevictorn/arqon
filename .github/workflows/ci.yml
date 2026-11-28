@@ -68,7 +68,11 @@ jobs:
       - name: Start infra (profile core)
         run: pnpm infra:up
 
+      # Each int test file migrates its own PostgreSQL schema (test/support/postgres.ts).
       - run: pnpm test:int
+
+      # e2e still shares `public` (per-file isolation arrives in T3.11).
+      - run: pnpm db:deploy
 
       - run: pnpm test:e2e
 

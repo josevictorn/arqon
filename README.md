@@ -41,13 +41,14 @@ pnpm infra:up            # profile core (postgres, mongodb, redis)
 pnpm infra:up:full       # todos os profiles
 pnpm infra:down          # para tudo, mantendo os volumes
 pnpm infra:reset         # para tudo e APAGA os volumes (dados locais)
+pnpm db:deploy           # aplica as migrations Prisma (owner, DATABASE_MIGRATION_URL)
 
 docker compose --profile messaging up -d --wait   # um profile específico
 ```
 
 | Profile | Serviço | Porta(s) no host | UI / uso |
 |---|---|---|---|
-| `core` | PostgreSQL 17 | `5432` | `postgres` / `postgres` |
+| `core` | PostgreSQL 17 | `5432` | owner/migrations `postgres` / `postgres` · app `arqon_app` / `app` |
 | `core` | MongoDB 8 (replica set `rs0`, 1 nó) | `27017` | `mongodb://localhost:27017/?directConnection=true` |
 | `core` | Valkey 8 (Redis) | `6379` | — |
 | `messaging` | Redpanda (Kafka API + Schema Registry) | `9092` (Kafka), `8081` (Schema Registry) | — |
@@ -59,8 +60,11 @@ docker compose --profile messaging up -d --wait   # um profile específico
 - O nome do projeto Docker vem de `APP_SLUG` (containers e volumes ficam prefixados), e todas as portas do host podem ser trocadas pelas variáveis `*_PORT` do `.env`, permitindo rodar vários projetos derivados do boilerplate ao mesmo tempo ([ADR-0012](./docs/decisions/0012-inicializacao-de-novos-projetos.md)).
 - O bucket `S3_BUCKET` é criado automaticamente pelo healthcheck do `rustfs` ([`docker/storage/ensure-bucket.sh`](./docker/storage/ensure-bucket.sh)): o serviço só fica `healthy` quando o bucket existe.
 - Containers de outros serviços falam com o Kafka em `redpanda:29092`; a aplicação no host usa `localhost:9092`.
+- O PostgreSQL tem dois papéis ([ADR-0031](./docs/decisions/0031-papel-de-runtime-postgres-sem-bypassrls.md)): o owner (`POSTGRES_USER`) só roda migrations via `DATABASE_MIGRATION_URL`; a aplicação e os testes conectam com `POSTGRES_APP_USER` (`NOSUPERUSER NOBYPASSRLS`, só DML) via `DATABASE_URL`, para que o RLS valha. O papel é criado por [`docker/postgres/init-app-role.sh`](./docker/postgres/init-app-role.sh).
 
 #### Troubleshooting
+
+- **`password authentication failed for user "<slug>_app"` ou `role "<slug>_app" does not exist`:** o papel de runtime é criado pelo script de init do PostgreSQL, que **só roda com o volume vazio**. Volumes criados antes da T3.05a (ou após trocar `POSTGRES_APP_USER`/`POSTGRES_APP_PASSWORD`) não têm o papel: rode `pnpm infra:reset && pnpm infra:up && pnpm db:deploy` (apaga os dados locais).
 
 - **MongoDB encerra no boot com `Linux kernel versions 6.19 and newer has a known incompatibility`:** o MongoDB 8 recusa iniciar em kernels Linux de `6.19` a `7.0.13` (incompatibilidade do TCMalloc, [SERVER-121912](https://jira.mongodb.org/browse/SERVER-121912)). No Mac/Windows o kernel é o da VM do Docker Desktop (`docker info --format '{{.KernelVersion}}'`): atualize o Docker Desktop para uma versão com kernel `>= 7.0.14`.
 

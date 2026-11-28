@@ -71,7 +71,7 @@ flowchart LR
 
 **Saída da fase:** app sobe com config validada, erros i18n em Problem Details, `/docs` (Scalar), Prisma + UoW + Outbox, Mongo, Redis, observabilidade, rate limit e resiliência; infra de testes isolados funcionando.
 
-> Detalhada em 2026-11-08. T3.05 e T3.08 foram quebradas em `a/b/c` para caber em PRs de até ~400 linhas. O isolamento por worker de cada banco nos testes de integração passou para a task que traz o banco (T3.05a, T3.06, T3.07); a T3.11 cuida do e2e, dos fakes e das factories. **ADRs:** [0029](../decisions/0029-formato-do-erro-http-e-either-para-http.md) (formato do erro HTTP + `Either` → HTTP) aceito em 2026-11-23. **A propor:** 0030 (contrato do `UnitOfWork`), 0031 (papel de runtime do PostgreSQL para RLS).
+> Detalhada em 2026-11-08. T3.05 e T3.08 foram quebradas em `a/b/c` para caber em PRs de até ~400 linhas. O isolamento por worker de cada banco nos testes de integração passou para a task que traz o banco (T3.05a, T3.06, T3.07); a T3.11 cuida do e2e, dos fakes e das factories. **ADRs:** [0029](../decisions/0029-formato-do-erro-http-e-either-para-http.md) (formato do erro HTTP + `Either` → HTTP) aceito em 2026-11-23; [0031](../decisions/0031-papel-de-runtime-postgres-sem-bypassrls.md) (papel de runtime do PostgreSQL sem `SUPERUSER`/`BYPASSRLS`) aceito em 2026-11-28. **A propor:** 0030 (contrato do `UnitOfWork`).
 
 | ID | Task | Depende de | ADRs | Status |
 |---|---|---|---|---|
@@ -79,7 +79,7 @@ flowchart LR
 | [T3.02](./tasks/T3.02-http-layer-problem-details.md) | Camada HTTP: Fastify, Helmet, CORS, `GlobalDomainExceptionFilter` (Problem Details), mapeamento `Either` → HTTP + `src/shared/infra/AGENTS.md` | T3.01 | 0013, 0026, 0029 | ✅ |
 | [T3.03](./tasks/T3.03-i18n.md) | i18n (`en`, `pt-BR`) integrado ao filtro + teste que garante paridade de chaves e placeholders | T3.02 | — | ✅ |
 | [T3.04](./tasks/T3.04-zod-validation-openapi-scalar.md) | Validação Zod (`nestjs-zod`) + OpenAPI + Scalar em `/docs` | T3.02, T3.03 | 0003, 0012, 0014 | ✅ |
-| [T3.05a](./tasks/T3.05a-prisma-module-outbox-schema.md) | `PrismaModule` (Prisma 7) + schema `outbox_events` + papel de runtime sem `BYPASSRLS` + schema PG isolado por worker (int) | T3.01 | 0003, 0007, 0014, 0017, **0031 ⏳** | ⛔ |
+| [T3.05a](./tasks/T3.05a-prisma-module-outbox-schema.md) | `PrismaModule` (Prisma 7) + schema `outbox_events` + papel de runtime sem `BYPASSRLS` + schema PG isolado por worker (int) | T3.01 | 0003, 0007, 0014, 0017, 0031 | 👀 |
 | [T3.05b](./tasks/T3.05b-request-context-als.md) | `RequestContext` (`AsyncLocalStorage`) + `x-correlation-id` por requisição | T3.02 | 0009, 0013, 0016, 0019 | 📝 |
 | [T3.05c](./tasks/T3.05c-prisma-unit-of-work.md) | `UnitOfWork` + `PrismaUnitOfWork` (ALS do `tx`, dispatch de Domain Events, Outbox + `pg_notify`, `app.current_tenant_id` para RLS) | T3.05a, T3.05b | 0007, 0009, 0017, 0019, 0023, 0025, **0030 ⏳** | ⛔ |
 | [T3.06](./tasks/T3.06-mongo-read-module.md) | `MongoReadModule` + `MongoReadService` + registro/sincronização de índices de views + DB Mongo isolado por worker (int) | T3.01 | 0003, 0011 | 📝 |

@@ -1,5 +1,7 @@
 > Extraído do blueprint original. Decisões que alteram este conteúdo vivem em [docs/decisions](../decisions/README.md) — **um ADR aceito prevalece sobre este texto**.
 
+> **Papel do PostgreSQL ([ADR-0031](../decisions/0031-papel-de-runtime-postgres-sem-bypassrls.md)):** a aplicação conecta com um papel `NOSUPERUSER NOBYPASSRLS` (`DATABASE_URL`). Só as migrations usam o owner (`DATABASE_MIGRATION_URL`). Sem isso, o RLS do [ADR-0017](../decisions/0017-isolamento-multi-tenant-rls.md) seria ignorado.
+
 # 7. Segurança, Multi-Tenancy, Autenticação e Autorização (CASL)
 
 ## 7.1. Autenticação e Criptografia

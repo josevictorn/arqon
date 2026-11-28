@@ -19,15 +19,22 @@ services:
       POSTGRES_USER: ${POSTGRES_USER:-postgres}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
       POSTGRES_DB: ${POSTGRES_DB:-${APP_SLUG:-arqon}}
+      # Runtime role without SUPERUSER/BYPASSRLS (ADR-0031), created by the
+      # init script below. Init scripts only run on an empty volume.
+      POSTGRES_APP_USER: ${POSTGRES_APP_USER:-${APP_SLUG:-arqon}_app}
+      POSTGRES_APP_PASSWORD: ${POSTGRES_APP_PASSWORD:-app}
     ports:
       - "${POSTGRES_PORT:-5432}:5432"
     volumes:
       - postgres-data:/var/lib/postgresql/data
+      - ./docker/postgres/init-app-role.sh:/docker-entrypoint-initdb.d/10-init-app-role.sh:ro
+    # TCP (`-h 127.0.0.1`) on purpose: the temporary server that runs the init
+    # scripts listens only on the Unix socket, so it never reports healthy.
     healthcheck:
       test:
         [
           "CMD-SHELL",
-          'pg_isready -U "$${POSTGRES_USER}" -d "$${POSTGRES_DB}"',
+          'pg_isready -h 127.0.0.1 -U "$${POSTGRES_USER}" -d "$${POSTGRES_DB}"',
         ]
       interval: 5s
       timeout: 5s
