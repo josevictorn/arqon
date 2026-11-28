@@ -4,6 +4,7 @@ import { ZodValidationException } from "nestjs-zod";
 import { describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 import { ResourceNotFoundError } from "@/shared/core/errors/common-errors";
+import { AlsRequestContext } from "@/shared/infra/context/als-request-context";
 import { DomainErrorHttpException } from "./domain-error-http.exception";
 import {
   ErrorMessageTranslator,
@@ -59,8 +60,14 @@ class KeyEchoTranslator extends ErrorMessageTranslator {
   }
 }
 
+const CORRELATION_ID = "0190a6b2-3c4d-7e8f-9a0b-1c2d3e4f5a6c";
+
 describe("GlobalDomainExceptionFilter", () => {
-  const filter = new GlobalDomainExceptionFilter(new KeyEchoTranslator());
+  const requestContext = new AlsRequestContext();
+  const filter = new GlobalDomainExceptionFilter(
+    new KeyEchoTranslator(),
+    requestContext
+  );
 
   it("renders DomainErrorHttpException with the DomainError status and code", () => {
     const { host, reply, request } = setup();
@@ -155,7 +162,7 @@ describe("GlobalDomainExceptionFilter", () => {
     }
     const { host, reply } = setup();
 
-    new GlobalDomainExceptionFilter(new FakeTranslator()).catch(
+    new GlobalDomainExceptionFilter(new FakeTranslator(), requestContext).catch(
       new DomainErrorHttpException(new ResourceNotFoundError("User", "u-1")),
       host
     );
@@ -170,6 +177,26 @@ describe("GlobalDomainExceptionFilter", () => {
     expect(bodyOf(reply).detail).toBe(
       "translated:errors.common.resource_not_found"
     );
+  });
+
+  it("fills correlationId from the current RequestContext", () => {
+    const { host, reply } = setup();
+
+    requestContext.run(
+      {
+        actor: {
+          actorId: null,
+          actorType: "ANONYMOUS",
+          ipAddress: "127.0.0.1",
+          userAgent: null,
+        },
+        correlationId: CORRELATION_ID,
+        tenantId: null,
+      },
+      () => filter.catch(new Error("boom"), host)
+    );
+
+    expect(bodyOf(reply).correlationId).toBe(CORRELATION_ID);
   });
 
   it("does not write when the reply was already sent", () => {

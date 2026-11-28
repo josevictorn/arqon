@@ -1,6 +1,18 @@
-import { Body, Controller, Get, Module, Param, Post } from "@nestjs/common";
+import {
+  Body,
+  Controller,
+  Get,
+  Injectable,
+  Module,
+  Param,
+  Post,
+} from "@nestjs/common";
 import { createZodDto } from "nestjs-zod";
 import { z } from "zod";
+import {
+  type RequestContext,
+  RequestContextPort,
+} from "@/shared/application/context/request-context.port";
 import { ResourceNotFoundError } from "@/shared/core/errors/common-errors";
 import type { DomainError } from "@/shared/core/errors/domain-error";
 import { type Either, left, right } from "@/shared/core/logic/either";
@@ -28,8 +40,31 @@ export class CreateWidgetDto extends createZodDto(createWidgetSchema) {}
 
 class WidgetIdParamDto extends createZodDto(idParamSchema) {}
 
+/** Plays a use case: reads the context through the port, never from the request. */
+@Injectable()
+class RequestContextProbe {
+  constructor(private readonly requestContext: RequestContextPort) {}
+
+  async read(): Promise<RequestContext | null> {
+    await new Promise((resolve) => setTimeout(resolve, 1));
+    return this.requestContext.current() ?? null;
+  }
+}
+
 @Controller(FIXTURES_PREFIX)
 class HttpFixturesController {
+  constructor(private readonly probe: RequestContextProbe) {}
+
+  @Get("context")
+  readContext(): Promise<RequestContext | null> {
+    return this.probe.read();
+  }
+
+  @Post("context")
+  readContextAfterBody(@Body() _body: unknown): Promise<RequestContext | null> {
+    return this.probe.read();
+  }
+
   @Get("users/:id")
   findUser(@Param("id") id: string): { id: string } {
     const result: Either<DomainError, { id: string }> =
@@ -60,5 +95,8 @@ class HttpFixturesController {
   }
 }
 
-@Module({ controllers: [HttpFixturesController] })
+@Module({
+  controllers: [HttpFixturesController],
+  providers: [RequestContextProbe],
+})
 export class HttpFixturesModule {}

@@ -5,6 +5,7 @@ import {
   Injectable,
 } from "@nestjs/common";
 import type { FastifyReply, FastifyRequest } from "fastify";
+import { RequestContextPort } from "@/shared/application/context/request-context.port";
 import { ErrorMessageTranslator } from "./error-message-translator";
 import { setHttpErrorContext } from "./http-error-context";
 import {
@@ -16,7 +17,10 @@ import { resolveHttpError } from "./resolve-http-error";
 @Catch()
 @Injectable()
 export class GlobalDomainExceptionFilter implements ExceptionFilter {
-  constructor(private readonly translator: ErrorMessageTranslator) {}
+  constructor(
+    private readonly translator: ErrorMessageTranslator,
+    private readonly requestContext: RequestContextPort
+  ) {}
 
   catch(exception: unknown, host: ArgumentsHost): void {
     const http = host.switchToHttp();
@@ -36,6 +40,7 @@ export class GlobalDomainExceptionFilter implements ExceptionFilter {
 
     const body = buildProblemDetails({
       code: error.code,
+      correlationId: this.requestContext.current()?.correlationId ?? null,
       detail: this.translator.translate(
         { args: error.args, i18nKey: error.i18nKey },
         host

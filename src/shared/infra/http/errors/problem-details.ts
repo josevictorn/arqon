@@ -20,6 +20,8 @@ export interface ProblemDetails {
 
 export interface ProblemDetailsInput {
   readonly code: string;
+  /** Of the request's `RequestContext`; `null` when there is none. */
+  readonly correlationId: string | null;
   readonly detail: string;
   readonly errors?: readonly ValidationErrorItem[];
   readonly status: number;
@@ -48,8 +50,7 @@ export const buildProblemDetails = (
   now: Date = new Date()
 ): ProblemDetails => ({
   code: input.code,
-  // Filled by the RequestContext in T3.05b.
-  correlationId: null,
+  correlationId: input.correlationId,
   detail: input.detail,
   ...(input.errors === undefined ? {} : { errors: input.errors }),
   instance: pathOf(input.url),
