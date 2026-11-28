@@ -80,7 +80,7 @@ flowchart LR
 | [T3.03](./tasks/T3.03-i18n.md) | i18n (`en`, `pt-BR`) integrado ao filtro + teste que garante paridade de chaves e placeholders | T3.02 | — | ✅ |
 | [T3.04](./tasks/T3.04-zod-validation-openapi-scalar.md) | Validação Zod (`nestjs-zod`) + OpenAPI + Scalar em `/docs` | T3.02, T3.03 | 0003, 0012, 0014 | ✅ |
 | [T3.05a](./tasks/T3.05a-prisma-module-outbox-schema.md) | `PrismaModule` (Prisma 7) + schema `outbox_events` + papel de runtime sem `BYPASSRLS` + schema PG isolado por worker (int) | T3.01 | 0003, 0007, 0014, 0017, 0031 | ✅ |
-| [T3.05b](./tasks/T3.05b-request-context-als.md) | `RequestContext` (`AsyncLocalStorage`) + `x-correlation-id` por requisição | T3.02 | 0009, 0013, 0016, 0019 | 👀 |
+| [T3.05b](./tasks/T3.05b-request-context-als.md) | `RequestContext` (`AsyncLocalStorage`) + `x-correlation-id` por requisição | T3.02 | 0009, 0013, 0016, 0019 | ✅ |
 | [T3.05c](./tasks/T3.05c-prisma-unit-of-work.md) | `UnitOfWork` + `PrismaUnitOfWork` (ALS do `tx`, dispatch de Domain Events, Outbox + `pg_notify`, `app.current_tenant_id` para RLS) | T3.05a, T3.05b | 0007, 0009, 0017, 0019, 0023, 0025, **0030 ⏳** | ⛔ |
 | [T3.06](./tasks/T3.06-mongo-read-module.md) | `MongoReadModule` + `MongoReadService` + registro/sincronização de índices de views + DB Mongo isolado por worker (int) | T3.01 | 0003, 0011 | 📝 |
 | [T3.07](./tasks/T3.07-redis-cache-lock.md) | `RedisModule` + `CacheGateway` adapter + `DistributedLockService` + prefixo Redis isolado por worker (int) | T3.01 | 0003, 0012, 0016 | 📝 |
