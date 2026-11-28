@@ -11,6 +11,12 @@
     },
     "typeCheck": true,
     "deleteOutDir": true,
-    "tsConfigPath": "tsconfig.build.json"
+    "tsConfigPath": "tsconfig.build.json",
+    "assets": [
+      {
+        "include": "shared/infra/i18n/locales/**/*.json",
+        "watchAssets": true
+      }
+    ]
   }
 }

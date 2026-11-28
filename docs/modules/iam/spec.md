@@ -52,7 +52,7 @@ stateDiagram-v2
 
 ## 2. Invariantes e Catálogo Fechado de Erros
 
-Toda violação retorna `Left<DomainError>` com `code` e `i18nKey` traduzidos em `src/shared/infra/i18n/locales/{en,pt-BR}/iam.json`.
+Toda violação retorna `Left<DomainError>` com `code` e `i18nKey` traduzidos em `src/shared/infra/i18n/locales/{en,pt-BR}/errors/iam.json` (o caminho vira o prefixo: `errors/iam.json` → `errors.iam.*`).
 
 | Invariante | Regra de Domínio / Aplicação | Código de Erro (`code`) | Chave i18n (`i18nKey`) | HTTP |
 |---|---|---|---|---|

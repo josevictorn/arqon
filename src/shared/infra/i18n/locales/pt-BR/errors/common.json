@@ -1,0 +1,15 @@
+{
+  "bad_request": "Não foi possível processar a requisição.",
+  "concurrency_conflict": "{resource} '{id}' foi alterado por outra requisição. Recarregue e tente novamente.",
+  "internal_error": "Ocorreu um erro inesperado. Tente novamente mais tarde.",
+  "invalid_event_name": "'{value}' não é um nome de evento válido. Formato esperado: <contexto>.<agregado>.<ação>.v<N>.",
+  "invalid_id": "'{value}' não é um identificador válido.",
+  "malformed_request": "O corpo da requisição está malformado.",
+  "method_not_allowed": "O método HTTP não é permitido para esta rota.",
+  "not_allowed": "Você não tem permissão para realizar esta ação.",
+  "payload_too_large": "O corpo da requisição excede o limite de tamanho.",
+  "resource_not_found": "{resource} '{id}' não foi encontrado.",
+  "route_not_found": "A rota solicitada não existe.",
+  "unsupported_media_type": "O tipo de conteúdo da requisição não é suportado.",
+  "validation_failed": "A requisição é inválida. Veja o campo errors para os detalhes."
+}

@@ -5,7 +5,6 @@ import { ResourceNotFoundError } from "@/shared/core/errors/common-errors";
 import { DomainErrorHttpException } from "./domain-error-http.exception";
 import {
   ErrorMessageTranslator,
-  I18nKeyErrorMessageTranslator,
   type TranslatableMessage,
 } from "./error-message-translator";
 import { GlobalDomainExceptionFilter } from "./global-domain-exception.filter";
@@ -51,10 +50,15 @@ const setup = (options: { sent?: boolean; url?: string } = {}) => {
 
 const bodyOf = (reply: FakeReply) => JSON.parse(reply.body ?? "null");
 
+/** Echoes the key, so `detail` is predictable without real dictionaries. */
+class KeyEchoTranslator extends ErrorMessageTranslator {
+  translate(message: TranslatableMessage): string {
+    return message.i18nKey;
+  }
+}
+
 describe("GlobalDomainExceptionFilter", () => {
-  const filter = new GlobalDomainExceptionFilter(
-    new I18nKeyErrorMessageTranslator()
-  );
+  const filter = new GlobalDomainExceptionFilter(new KeyEchoTranslator());
 
   it("renders DomainErrorHttpException with the DomainError status and code", () => {
     const { host, reply, request } = setup();
