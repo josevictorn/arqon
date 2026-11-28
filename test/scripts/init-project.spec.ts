@@ -65,6 +65,8 @@ const PRESERVED = [
 const MAX_DURATION_MS = 3000;
 const UPSTREAM_IDENTITY = /arqon/iu;
 const COMPOSE_PROJECT_NAME = /^name: \$\{APP_SLUG:-acme-cloud\}$/mu;
+const COMPOSE_APP_USER =
+  /^\s+POSTGRES_APP_USER: \$\{POSTGRES_APP_USER:-\$\{APP_SLUG:-acme-cloud\}_app\}$/mu;
 const BOILERPLATE_TASK = /^T.+\.md$/u;
 const HEX_32_BYTES = /^[0-9a-f]{64}$/u;
 const ENV_LINE = /^(?<key>[A-Z][A-Z0-9_]*)=(?<value>.*)$/u;
@@ -141,6 +143,17 @@ describe("pnpm init:project --name acme-cloud", () => {
     expect(packageJson).toMatchObject({ name: "acme-cloud", version: "0.1.0" });
     expect(read(dir, ".env.example")).toContain('APP_NAME="Acme Cloud"');
     expect(read(dir, ".env.example")).toContain("S3_BUCKET=acme-cloud-files");
+    // Runtime role and both PostgreSQL URLs follow the slug (ADR-0031).
+    expect(read(dir, ".env.example")).toContain(
+      "POSTGRES_APP_USER=acme-cloud_app"
+    );
+    expect(read(dir, ".env.example")).toContain(
+      "DATABASE_URL=postgresql://acme-cloud_app:app@localhost:5432/acme-cloud?schema=public"
+    );
+    expect(read(dir, ".env.example")).toContain(
+      "DATABASE_MIGRATION_URL=postgresql://postgres:postgres@localhost:5432/acme-cloud?schema=public"
+    );
+    expect(read(dir, "docker-compose.yml")).toMatch(COMPOSE_APP_USER);
     expect(read(dir, "docker-compose.yml")).toMatch(COMPOSE_PROJECT_NAME);
     expect(read(dir, "README.md").startsWith("# acme-cloud\n")).toBe(true);
   });

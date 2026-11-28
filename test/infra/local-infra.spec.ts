@@ -61,7 +61,14 @@ const REQUIRED_ENV = {
     "ASAAS_WEBHOOK_TOKEN",
     "ASAAS_BASE_URL",
   ],
-  core: ["DATABASE_URL", "MONGODB_URI", "REDIS_URL"],
+  core: [
+    "DATABASE_URL",
+    "DATABASE_MIGRATION_URL",
+    "POSTGRES_APP_USER",
+    "POSTGRES_APP_PASSWORD",
+    "MONGODB_URI",
+    "REDIS_URL",
+  ],
   iam: [
     "JWT_KEY_ID",
     "JWT_PRIVATE_KEY",

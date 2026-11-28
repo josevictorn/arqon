@@ -29,5 +29,10 @@
     }
   },
   "include": ["src/**/*", "test/**/*", "scripts/**/*"],
-  "exclude": ["node_modules", "dist", "test/architecture/fixtures"]
+  "exclude": [
+    "node_modules",
+    "dist",
+    "test/architecture/fixtures",
+    "src/shared/infra/database/prisma/generated"
+  ]
 }

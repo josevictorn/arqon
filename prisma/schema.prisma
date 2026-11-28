@@ -1,0 +1,50 @@
+// Write model (PostgreSQL 17) — Prisma 7 (ADR-0003).
+// The connection URL lives in `prisma.config.ts` (migrations) and in
+// `PrismaService` (runtime, `pg` driver adapter), never here.
+//
+// Rules (src/shared/infra/AGENTS.md):
+// - IDs are UUIDv7 generated in the domain (`UniqueEntityID`, ADR-0014):
+//   `@db.Uuid` without `@default`. Never database-generated IDs (UUID, CUID
+//   or auto-increment sequences).
+// - Every table with `organization_id` enables + forces RLS in its migration (ADR-0017).
+// - Tables are granted to the runtime role by `ALTER DEFAULT PRIVILEGES` (ADR-0031).
+
+generator client {
+  provider               = "prisma-client"
+  output                 = "../src/shared/infra/database/prisma/generated"
+  moduleFormat           = "cjs"
+  importFileExtension    = ""
+  generatedFileExtension = "ts"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum OutboxStatus {
+  PENDING
+  PUBLISHED
+  FAILED
+}
+
+model OutboxEvent {
+  /// = `eventId` of the envelope (UUIDv7, ADR-0014).
+  id            String       @id @db.Uuid
+  aggregateId   String       @map("aggregate_id") @db.Uuid
+  topic         String
+  eventVersion  Int          @map("event_version")
+  /// Full `IntegrationEvent` envelope (ADR-0019).
+  payload       Json         @db.JsonB
+  /// Kafka headers (`traceparent`, `eventId`, `eventVersion`).
+  headers       Json         @db.JsonB
+  status        OutboxStatus @default(PENDING)
+  attempts      Int          @default(0)
+  lastError     String?      @map("last_error")
+  nextAttemptAt DateTime     @default(now()) @map("next_attempt_at") @db.Timestamptz(3)
+  occurredAt    DateTime     @map("occurred_at") @db.Timestamptz(3)
+  publishedAt   DateTime?    @map("published_at") @db.Timestamptz(3)
+
+  // `idx_outbox_pending` is a partial index (WHERE status = 'PENDING'), which
+  // Prisma cannot express: it lives in the migration SQL only.
+  @@map("outbox_events")
+}

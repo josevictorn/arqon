@@ -8,7 +8,7 @@
 | e2e | `test/**/*.e2e-spec.ts` | controllers + fluxo CQRS com o `AppModule` real via `app.inject()` | `pnpm infra:up` |
 
 ## Onde fica cada coisa
-- `test/setup-{unit,int,e2e}.ts`: setup por nível (isolamento por schema/DB chega na T3.11).
+- `test/setup-{unit,int,e2e}.ts`: setup por nível. **int:** cada arquivo ganha um schema PostgreSQL migrado (`test_<worker>_<uuid>`, `test/support/postgres.ts`) e o `DATABASE_URL` (papel de runtime) aponta para ele; leia-o nos hooks, nunca no topo do módulo. Fixture que precisa furar RLS usa `withOwnerClient(getTestSchema().migrationUrl, …)`.
 - `test/support/`: `createHttpTestApp()` (e2e com o mesmo setup HTTP do `main.ts`) e rotas fake (`http-fixtures.module.ts`), para não criar rota de teste em `src/`.
 - `test/fakes/`: Fake Gateways (`FakePaymentGateway`, `FakeStorage`, `FakeEventBus`).
 - `test/factories/`: builders de entidades e read models (dados com `@faker-js/faker`).

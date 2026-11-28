@@ -117,7 +117,12 @@ module.exports = {
       exportsFields: ["exports"],
       mainFields: ["module", "main", "types", "typings"],
     },
-    exclude: { path: "(^|/)test/architecture/fixtures/" },
+    exclude: {
+      path: [
+        "(^|/)test/architecture/fixtures/",
+        "^src/shared/infra/database/prisma/generated/",
+      ],
+    },
     reporterOptions: {
       text: { highlightFocused: true },
     },
