@@ -8,7 +8,7 @@
 | e2e | `test/**/*.e2e-spec.ts` | controllers + fluxo CQRS com o `AppModule` real via `app.inject()` | `pnpm infra:up` |
 
 ## Onde fica cada coisa
-- `test/setup-{unit,int,e2e}.ts`: setup por nível. **int:** cada arquivo ganha um schema PostgreSQL migrado (`test_<worker>_<uuid>`, `test/support/postgres.ts`) e o `DATABASE_URL` (papel de runtime) aponta para ele; leia-o nos hooks, nunca no topo do módulo. Fixture que precisa furar RLS usa `withOwnerClient(getTestSchema().migrationUrl, …)`.
+- `test/setup-{unit,int,e2e}.ts`: setup por nível. **int:** cada arquivo ganha um schema PostgreSQL migrado (`test_<worker>_<uuid>`, `test/support/postgres.ts`) e o `DATABASE_URL` (papel de runtime) aponta para ele; leia-o nos hooks, nunca no topo do módulo. Fixture que precisa furar RLS usa `withOwnerClient(getTestSchema().migrationUrl, …)`. Idem MongoDB (T3.06, `test/support/mongo.ts`): database `test_<worker>_<uuid>` por arquivo no `MONGODB_URI`, removido (`dropDatabase`) no final; inspecione com `withMongoClient` + `getTestMongoDatabase().name`. Boot que falha de propósito: `moduleRef.close()` relança o erro do `init()`, então feche o `MongoReadService` à mão.
 - `test/support/`: `createHttpTestApp()` (e2e com o mesmo setup HTTP do `main.ts`) e rotas fake (`http-fixtures.module.ts`), para não criar rota de teste em `src/`.
 - `test/fakes/`: Fake Gateways (`FakePaymentGateway`, `FakeStorage`, `FakeEventBus`).
 - `test/factories/`: builders de entidades e read models (dados com `@faker-js/faker`).

@@ -1,6 +1,7 @@
 import "reflect-metadata";
 import { afterAll, beforeAll } from "vitest";
 import { loadEnvFile } from "@/shared/infra/config/load-env";
+import { isolateMongoDatabase } from "@/test/support/mongo";
 import { isolatePostgresSchema } from "@/test/support/postgres";
 
 // T3.01: test defaults first, so they win over the files below
@@ -17,11 +18,14 @@ loadEnvFile(".env.example");
 // `DATABASE_URL` (runtime role) points at it. Runs before the file's own
 // `beforeAll` and is dropped after its `afterAll` (hooks run as a stack), so
 // read `DATABASE_URL` inside hooks, never at module top level.
-// Mongo/Redis isolation: T3.06/T3.07.
+// T3.06: same for MongoDB, a database `test_<worker>_<uuid>` per file
+// (`MONGODB_URI`), dropped at the end. Redis isolation: T3.07.
 let dropPostgresSchema: (() => Promise<void>) | undefined;
+let dropMongoDatabase: (() => Promise<void>) | undefined;
 beforeAll(async () => {
+  dropMongoDatabase = isolateMongoDatabase();
   dropPostgresSchema = await isolatePostgresSchema();
 }, 60_000);
 afterAll(async () => {
-  await dropPostgresSchema?.();
+  await Promise.all([dropPostgresSchema?.(), dropMongoDatabase?.()]);
 });
