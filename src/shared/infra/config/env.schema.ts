@@ -49,6 +49,7 @@ const commaSeparated = <T extends z.ZodType<unknown, string>>(item: T) =>
 
 export const envSchema = z
   .object({
+    API_DOCS_ENABLED: z.stringbool().optional(),
     APP_NAME: z.string().trim().min(1),
     APP_SLUG: z.string().regex(SLUG_PATTERN),
     CORS_ORIGINS: commaSeparated(z.url({ protocol: HTTP_PROTOCOL })),
@@ -69,8 +70,9 @@ export const envSchema = z
     /** Trust `X-Forwarded-*` (only behind a known proxy / load balancer). */
     TRUST_PROXY: z.stringbool().default(false),
   })
-  .transform(({ LOG_LEVEL, OTEL_SERVICE_NAME, ...env }) => ({
+  .transform(({ API_DOCS_ENABLED, LOG_LEVEL, OTEL_SERVICE_NAME, ...env }) => ({
     ...env,
+    API_DOCS_ENABLED: API_DOCS_ENABLED ?? env.NODE_ENV !== "production",
     LOG_LEVEL: LOG_LEVEL ?? DEFAULT_LOG_LEVEL[env.NODE_ENV],
     OTEL_SERVICE_NAME: OTEL_SERVICE_NAME ?? `${env.APP_SLUG}-api`,
   }));

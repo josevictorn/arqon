@@ -39,6 +39,21 @@ describe("buildProblemDetails", () => {
     });
   });
 
+  it("adds errors only when given (COMMON.VALIDATION_FAILED)", () => {
+    const errors = [{ code: "too_small", message: "Too small", path: "name" }];
+    const input = {
+      code: "COMMON.VALIDATION_FAILED",
+      detail: "errors.common.validation_failed",
+      status: 400,
+      url: "/widgets",
+    };
+
+    expect(buildProblemDetails({ ...input, errors }, NOW).errors).toEqual(
+      errors
+    );
+    expect(buildProblemDetails(input, NOW)).not.toHaveProperty("errors");
+  });
+
   it("drops the query string from instance", () => {
     const body = buildProblemDetails({
       code: "COMMON.BAD_REQUEST",

@@ -70,6 +70,7 @@ describe("parseEnv", () => {
     ["CORS_ORIGINS", "http://ok.test,ftp://nope.test"],
     ["OTEL_EXPORTER_OTLP_ENDPOINT", "not-a-url"],
     ["TRUST_PROXY", "maybe"],
+    ["API_DOCS_ENABLED", "sometimes"],
   ])("rejects %s=%s naming the key, never the value", (key, value) => {
     const issues = issuesOf({ ...ENV_EXAMPLE, [key]: value });
 
@@ -107,6 +108,7 @@ describe("parseEnv", () => {
     const result = parseEnv(VALID);
 
     expect(result.value).toEqual({
+      API_DOCS_ENABLED: false,
       APP_NAME: "Acme Cloud",
       APP_SLUG: "acme-cloud",
       CORS_ORIGINS: ["http://localhost:5173"],
@@ -142,6 +144,32 @@ describe("parseEnv", () => {
 
     expect(result.isRight() && result.value.LOG_LEVEL).toBe(level);
   });
+
+  it.each([
+    ["development", true],
+    ["test", true],
+    ["production", false],
+  ])("defaults API_DOCS_ENABLED by NODE_ENV=%s to %s", (nodeEnv, enabled) => {
+    const result = parseEnv({ ...VALID, NODE_ENV: nodeEnv });
+
+    expect(result.isRight() && result.value.API_DOCS_ENABLED).toBe(enabled);
+  });
+
+  it.each([
+    ["true", "production", true],
+    ["false", "development", false],
+  ])(
+    "parses API_DOCS_ENABLED=%s over the NODE_ENV=%s default",
+    (raw, nodeEnv, enabled) => {
+      const result = parseEnv({
+        ...VALID,
+        API_DOCS_ENABLED: raw,
+        NODE_ENV: nodeEnv,
+      });
+
+      expect(result.isRight() && result.value.API_DOCS_ENABLED).toBe(enabled);
+    }
+  );
 
   it("defaults NODE_ENV to development", () => {
     const result = parseEnv({ ...VALID, NODE_ENV: undefined });

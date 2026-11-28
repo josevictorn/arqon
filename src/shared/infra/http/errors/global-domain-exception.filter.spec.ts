@@ -1,6 +1,8 @@
 import type { ArgumentsHost } from "@nestjs/common";
 import { NotFoundException } from "@nestjs/common";
+import { ZodValidationException } from "nestjs-zod";
 import { describe, expect, it, vi } from "vitest";
+import { z } from "zod";
 import { ResourceNotFoundError } from "@/shared/core/errors/common-errors";
 import { DomainErrorHttpException } from "./domain-error-http.exception";
 import {
@@ -104,6 +106,23 @@ describe("GlobalDomainExceptionFilter", () => {
       instance: "/missing",
     });
     expect(reply.body).not.toContain("Cannot GET");
+  });
+
+  it("renders a ZodValidationException as 400 COMMON.VALIDATION_FAILED with errors", () => {
+    const { host, reply } = setup({ url: "/widgets" });
+    const zodError = z.object({ name: z.string() }).safeParse({}).error;
+
+    filter.catch(new ZodValidationException(zodError), host);
+
+    expect(reply.statusCode).toBe(400);
+    expect(bodyOf(reply)).toMatchObject({
+      code: "COMMON.VALIDATION_FAILED",
+      detail: "errors.common.validation_failed",
+      errors: [
+        { code: "invalid_type", message: expect.any(String), path: "name" },
+      ],
+      status: 400,
+    });
   });
 
   it("renders an unknown exception as 500 without leaking its message", () => {
