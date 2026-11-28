@@ -20,10 +20,12 @@ export interface ProblemDetails {
 
 export interface ProblemDetailsInput {
   readonly code: string;
+  /** Of the request's `RequestContext`; `null` when there is none. */
   readonly correlationId: string | null;
   readonly detail: string;
   readonly errors?: readonly ValidationErrorItem[];
   readonly status: number;
+  /** Raw request URL; the query string is dropped (it may carry tokens or PII). */
   readonly url: string;
 }
 

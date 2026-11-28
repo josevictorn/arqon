@@ -10,10 +10,12 @@ const initialContextOf = (
   actor: {
     actorId: null,
     actorType: "ANONYMOUS",
+    // `request.ip` already honours TRUST_PROXY; never parse x-forwarded-for.
     ipAddress: request.ip,
     userAgent: request.headers["user-agent"] ?? null,
   },
   correlationId,
+  // Resolved per request by the guards of T5.06 (ADR-0016), never here.
   tenantId: null,
 });
 

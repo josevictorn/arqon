@@ -8,6 +8,7 @@ import {
 import { UniqueEntityID } from "@/shared/core/domain/unique-entity-id";
 import type { EventActorMetadata } from "@/shared/core/events/integration-event";
 
+/** Mutable store of one unit of work; never shared between two `run` calls. */
 interface RequestContextStore {
   actor: EventActorMetadata;
   correlationId: string;
@@ -21,14 +22,24 @@ const SYSTEM_ACTOR: EventActorMetadata = {
   userAgent: null,
 };
 
+/**
+ * `RequestContextPort` over the native `AsyncLocalStorage`. Always `run`,
+ * never `enterWith`: it leaks the store to whatever runs next on the same
+ * async path.
+ */
 @Injectable()
 export class AlsRequestContext extends RequestContextPort {
   private readonly storage = new AsyncLocalStorage<RequestContextStore>();
 
+  /**
+   * Runs `fn` in a new context. `initial` is copied, so writes in this unit
+   * of work never change it nor reach a concurrent one.
+   */
   run<T>(initial: RequestContext, fn: () => T): T {
     return this.storage.run({ ...initial, actor: { ...initial.actor } }, fn);
   }
 
+  /** Workers and jobs: `SYSTEM` actor, no tenant, new correlation id. */
   runAsSystem<T>(fn: () => T): T {
     return this.run(
       {

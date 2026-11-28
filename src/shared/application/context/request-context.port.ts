@@ -1,11 +1,21 @@
 import type { EventActorMetadata } from "@/shared/core/events/integration-event";
 
+/**
+ * Who and what the current unit of work (HTTP request, Kafka message, job)
+ * runs for. Only source of `correlationId`, `tenantId` and `actor` for the
+ * Integration Event envelope (ADR-0019) and the canonical log (ADR-0013).
+ */
 export interface RequestContext {
   readonly actor: EventActorMetadata;
   readonly correlationId: string;
+  /** Active organization; `null` until a guard resolves it (ADR-0016). */
   readonly tenantId: string | null;
 }
 
+/**
+ * Programming error: the context was used outside a unit of work. Not a
+ * `DomainError` (ADR-0026): no business flow expects it.
+ */
 export class RequestContextNotActiveError extends Error {
   constructor(operation: string) {
     super(
@@ -15,6 +25,11 @@ export class RequestContextNotActiveError extends Error {
   }
 }
 
+/**
+ * Read port for use cases and infra. Only boundaries write: the HTTP hook
+ * opens the context and the guards of T5.06 call `setTenant` / `setActor`.
+ * The tenant never comes from the body or the JWT (ADR-0016).
+ */
 export abstract class RequestContextPort {
   /** The current context, or `undefined` outside any unit of work. */
   abstract current(): RequestContext | undefined;
