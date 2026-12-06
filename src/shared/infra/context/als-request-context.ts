@@ -5,6 +5,7 @@ import {
   RequestContextNotActiveError,
   RequestContextPort,
 } from "@/shared/application/context/request-context.port";
+import type { LogAttributes } from "@/shared/application/logging/logger.port";
 import { UniqueEntityID } from "@/shared/core/domain/unique-entity-id";
 import type { EventActorMetadata } from "@/shared/core/events/integration-event";
 
@@ -12,7 +13,19 @@ import type { EventActorMetadata } from "@/shared/core/events/integration-event"
 interface RequestContextStore {
   actor: EventActorMetadata;
   correlationId: string;
+  /** Attributes of the canonical log line, set via `LogContextPort` (T3.08a). */
+  logAttributes: Record<string, unknown>;
   tenantId: string | null;
+}
+
+/**
+ * Live view of one unit of work, for a boundary that finishes outside its
+ * async path (the Fastify `onResponse` hook of the canonical log): it sees
+ * the tenant, actor and log attributes as they are at the end, not at capture.
+ */
+export interface RequestContextHandle {
+  readonly current: () => RequestContext;
+  readonly logAttributes: () => LogAttributes;
 }
 
 const SYSTEM_ACTOR: EventActorMetadata = {
@@ -21,6 +34,12 @@ const SYSTEM_ACTOR: EventActorMetadata = {
   ipAddress: null,
   userAgent: null,
 };
+
+const snapshotOf = ({
+  actor,
+  correlationId,
+  tenantId,
+}: RequestContextStore): RequestContext => ({ actor, correlationId, tenantId });
 
 /**
  * `RequestContextPort` over the native `AsyncLocalStorage`. Always `run`,
@@ -36,7 +55,15 @@ export class AlsRequestContext extends RequestContextPort {
    * of work never change it nor reach a concurrent one.
    */
   run<T>(initial: RequestContext, fn: () => T): T {
-    return this.storage.run({ ...initial, actor: { ...initial.actor } }, fn);
+    return this.storage.run(
+      {
+        actor: { ...initial.actor },
+        correlationId: initial.correlationId,
+        logAttributes: {},
+        tenantId: initial.tenantId,
+      },
+      fn
+    );
   }
 
   /** Workers and jobs: `SYSTEM` actor, no tenant, new correlation id. */
@@ -53,7 +80,32 @@ export class AlsRequestContext extends RequestContextPort {
 
   current(): RequestContext | undefined {
     const store = this.storage.getStore();
-    return store === undefined ? undefined : { ...store };
+    return store === undefined ? undefined : snapshotOf(store);
+  }
+
+  /**
+   * Live handle to the current unit of work (see `RequestContextHandle`).
+   * @throws RequestContextNotActiveError outside a unit of work.
+   */
+  handle(): RequestContextHandle {
+    const store = this.require("handle");
+    return {
+      current: () => snapshotOf(store),
+      logAttributes: () => ({ ...store.logAttributes }),
+    };
+  }
+
+  /**
+   * Merges `attributes` into the log attributes of the current unit of work.
+   * Returns `false` (and does nothing) outside a unit of work.
+   */
+  mergeLogAttributes(attributes: LogAttributes): boolean {
+    const store = this.storage.getStore();
+    if (store === undefined) {
+      return false;
+    }
+    Object.assign(store.logAttributes, attributes);
+    return true;
   }
 
   get actor(): EventActorMetadata {

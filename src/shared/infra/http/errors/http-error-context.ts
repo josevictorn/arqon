@@ -1,6 +1,7 @@
 export interface HttpErrorContext {
   readonly code: string;
   readonly exception: unknown;
+  readonly i18nKey: string;
   readonly status: number;
 }
 

@@ -22,7 +22,7 @@ Este é o **lugar único** para entender *por que* o boilerplate é como é. Lei
 | [0010](./0010-enforcement-de-arquitetura.md) | Enforcement automático de arquitetura (`dependency-cruiser` + testes) | ✅ Aceito | — | 2026-10-31 |
 | [0011](./0011-infraestrutura-local.md) | Infraestrutura local: Docker Compose com profiles (`core`, `messaging`, `mail-storage`, `observability`, `full`) | ✅ Aceito (♻️ parcialmente por 0021) | — | 2026-10-31 |
 | [0012](./0012-inicializacao-de-novos-projetos.md) | Inicialização de novos projetos (`create-arqon-app` + `pnpm init:project`) | ✅ Aceito | — | 2026-11-01 |
-| [0013](./0013-estrategia-de-logging-canonical-logs-e-custo.md) | Estratégia de logging: Canonical Log Lines (Wide Events), taxonomia e controle de custo | ✅ Aceito | — | 2026-11-01 |
+| [0013](./0013-estrategia-de-logging-canonical-logs-e-custo.md) | Estratégia de logging: Canonical Log Lines (Wide Events), taxonomia e controle de custo | ✅ Aceito (complementado por 0032) | — | 2026-11-01 |
 | [0014](./0014-identificadores-uuidv7.md) | Padronizar identificadores com UUIDv7 gerados no domínio (`UniqueEntityID`) | ✅ Aceito | — | 2026-11-01 |
 | [0015](./0015-jwt-assimetrico-eddsa-ed25519.md) | Assinatura de JWT assimétrica com EdDSA (Ed25519) via `jose` e Refresh Token Rotation | ✅ Aceito | — | 2026-11-01 |
 | [0016](./0016-resolucao-tenant-ativo-por-requisicao.md) | Resolução do Tenant ativo por requisição (`:orgId` / `X-Organization-Id` validado no Redis) | ✅ Aceito | — | 2026-11-01 |
@@ -41,6 +41,7 @@ Este é o **lugar único** para entender *por que* o boilerplate é como é. Lei
 | [0029](./0029-formato-do-erro-http-e-either-para-http.md) | Erros HTTP em Problem Details (RFC 9457) e `Either` → HTTP via `unwrapOrThrow` | ✅ Aceito | — | 2026-11-23 |
 | [0030](./0030-contrato-do-unit-of-work.md) | Contrato do `UnitOfWork`: obrigatório em todo Command que altera agregado, rollback em `Left`, locking otimista → `ConcurrencyError`, `addIntegrationEvent(contract, …)` e `execute` aninhado sem savepoint | ✅ Aceito | — | 2026-11-28 |
 | [0031](./0031-papel-de-runtime-postgres-sem-bypassrls.md) | Separar papel de migrations (owner) do papel de runtime do PostgreSQL, sem `SUPERUSER`/`BYPASSRLS` | ✅ Aceito | — | 2026-11-28 |
+| [0032](./0032-portas-de-logging-em-shared-application.md) | Portas de logging (`LoggerPort` / `LogContextPort`) em `src/shared/application`, não em `src/shared/core` | ✅ Aceito | — | 2026-11-28 |
 
 Legenda: ✅ Aceito · ⏳ Proposto · ❌ Rejeitado · ♻️ Substituído
 

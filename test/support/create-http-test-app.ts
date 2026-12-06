@@ -1,21 +1,34 @@
 import type { ModuleMetadata } from "@nestjs/common";
 import type { NestFastifyApplication } from "@nestjs/platform-fastify";
 import { Test } from "@nestjs/testing";
+import type pino from "pino";
 import { EnvService } from "@/shared/infra/config/env.service";
 import { configureHttpApp } from "@/shared/infra/http/bootstrap/configure-http-app";
 import { createFastifyAdapter } from "@/shared/infra/http/bootstrap/create-fastify-adapter";
+import { LOG_DESTINATION } from "@/shared/infra/observability/logging/root-logger";
 import { AppModule } from "../../src/app.module";
+
+export interface HttpTestAppOptions {
+  /** Captures the log lines (e.g. `LogCapture.stream`) instead of stdout. */
+  readonly logDestination?: pino.DestinationStream;
+}
 
 /**
  * Boots the real `AppModule` (plus `extraImports`) with the same HTTP setup as
- * `main.ts`: Fastify adapter, Helmet, CORS and the Problem Details filter.
+ * `main.ts`: Fastify adapter, Helmet, CORS, the Problem Details filter and the
+ * canonical log line.
  */
 export const createHttpTestApp = async (
-  extraImports: NonNullable<ModuleMetadata["imports"]> = []
+  extraImports: NonNullable<ModuleMetadata["imports"]> = [],
+  options: HttpTestAppOptions = {}
 ): Promise<NestFastifyApplication> => {
-  const moduleRef = await Test.createTestingModule({
+  const builder = Test.createTestingModule({
     imports: [AppModule, ...extraImports],
-  }).compile();
+  });
+  if (options.logDestination !== undefined) {
+    builder.overrideProvider(LOG_DESTINATION).useValue(options.logDestination);
+  }
+  const moduleRef = await builder.compile();
   const app = moduleRef.createNestApplication<NestFastifyApplication>(
     createFastifyAdapter({
       TRUST_PROXY: moduleRef.get(EnvService).get("TRUST_PROXY"),

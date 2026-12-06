@@ -71,7 +71,7 @@ flowchart LR
 
 **Saída da fase:** app sobe com config validada, erros i18n em Problem Details, `/docs` (Scalar), Prisma + UoW + Outbox, Mongo, Redis, observabilidade, rate limit e resiliência; infra de testes isolados funcionando.
 
-> Detalhada em 2026-11-08. T3.05 e T3.08 foram quebradas em `a/b/c` para caber em PRs de até ~400 linhas. O isolamento por worker de cada banco nos testes de integração passou para a task que traz o banco (T3.05a, T3.06, T3.07); a T3.11 cuida do e2e, dos fakes e das factories. **ADRs:** [0029](../decisions/0029-formato-do-erro-http-e-either-para-http.md) (formato do erro HTTP + `Either` → HTTP) aceito em 2026-11-23; [0031](../decisions/0031-papel-de-runtime-postgres-sem-bypassrls.md) (papel de runtime do PostgreSQL sem `SUPERUSER`/`BYPASSRLS`) aceito em 2026-11-28. [0030](../decisions/0030-contrato-do-unit-of-work.md) (contrato do `UnitOfWork`) aceito em 2026-11-28.
+> Detalhada em 2026-11-08. T3.05 e T3.08 foram quebradas em `a/b/c` para caber em PRs de até ~400 linhas. O isolamento por worker de cada banco nos testes de integração passou para a task que traz o banco (T3.05a, T3.06, T3.07); a T3.11 cuida do e2e, dos fakes e das factories. **ADRs:** [0029](../decisions/0029-formato-do-erro-http-e-either-para-http.md) (formato do erro HTTP + `Either` → HTTP) aceito em 2026-11-23; [0031](../decisions/0031-papel-de-runtime-postgres-sem-bypassrls.md) (papel de runtime do PostgreSQL sem `SUPERUSER`/`BYPASSRLS`) aceito em 2026-11-28. [0030](../decisions/0030-contrato-do-unit-of-work.md) (contrato do `UnitOfWork`) aceito em 2026-11-28. [0032](../decisions/0032-portas-de-logging-em-shared-application.md) (portas de logging em `src/shared/application`, complementa o 0013) aceito em 2026-11-28.
 
 | ID | Task | Depende de | ADRs | Status |
 |---|---|---|---|---|
@@ -84,7 +84,7 @@ flowchart LR
 | [T3.05c](./tasks/T3.05c-prisma-unit-of-work.md) | `UnitOfWork` + `PrismaUnitOfWork` (ALS do `tx`, dispatch de Domain Events, Outbox + `pg_notify`, `app.current_tenant_id` para RLS) | T3.05a, T3.05b | 0007, 0009, 0017, 0019, 0023, 0025, 0030 | ✅ |
 | [T3.06](./tasks/T3.06-mongo-read-module.md) | `MongoReadModule` + `MongoReadService` + registro/sincronização de índices de views + DB Mongo isolado por worker (int) | T3.01 | 0003, 0011 | ✅ |
 | [T3.07](./tasks/T3.07-redis-cache-lock.md) | `RedisModule` + `CacheGateway` adapter + `DistributedLockService` + prefixo Redis isolado por worker (int) | T3.01 | 0003, 0012, 0016 | ✅ |
-| [T3.08a](./tasks/T3.08a-canonical-logging.md) | Logging: `nestjs-pino`, Canonical Log Line HTTP, `LoggerPort` / `LogContextPort`, redact, sampling e logs de ciclo de vida | T3.02, T3.05b | 0006, 0013 | 📝 |
+| [T3.08a](./tasks/T3.08a-canonical-logging.md) | Logging: `nestjs-pino`, Canonical Log Line HTTP, `LoggerPort` / `LogContextPort`, redact, sampling e logs de ciclo de vida | T3.02, T3.05b | 0006, 0013, 0032 | ✅ |
 | [T3.08b](./tasks/T3.08b-opentelemetry-tracing.md) | OTel `instrumentation.ts` (HTTP, Nest, Prisma, Mongo, Redis) + `traceId`/`spanId` nos logs | T3.08a, T3.05a, T3.06, T3.07 | 0006, 0012, 0013 | 📝 |
 | [T3.08c](./tasks/T3.08c-metrics-health-ready.md) | `/metrics` (`prom-client`) + `/health/ready` (PostgreSQL, MongoDB, Redis) | T3.05a, T3.06, T3.07, T3.08a | 0006, 0013 | 📝 |
 | [T3.09](./tasks/T3.09-distributed-rate-limiting.md) | Rate limiting distribuído (Redis) por IP / usuário / organização (`OrganizationRateLimitPolicy`) | T3.07, T3.03 | 0013, 0016, 0018 | 📝 |

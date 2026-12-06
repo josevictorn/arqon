@@ -97,6 +97,7 @@ describe("GlobalDomainExceptionFilter", () => {
     expect(getHttpErrorContext(request)).toEqual({
       code: "COMMON.RESOURCE_NOT_FOUND",
       exception,
+      i18nKey: "errors.common.resource_not_found",
       status: 404,
     });
   });
@@ -148,7 +149,9 @@ describe("GlobalDomainExceptionFilter", () => {
     expect(reply.body).not.toContain("secret");
     expect(reply.body).not.toContain("stack");
     expect(getHttpErrorContext(request)).toMatchObject({
+      code: "COMMON.INTERNAL_ERROR",
       exception,
+      i18nKey: "errors.common.internal_error",
       status: 500,
     });
   });

@@ -1,3 +1,4 @@
+import { setTimeout as sleep } from "node:timers/promises";
 import {
   Body,
   Controller,
@@ -13,7 +14,11 @@ import {
   type RequestContext,
   RequestContextPort,
 } from "@/shared/application/context/request-context.port";
-import { ResourceNotFoundError } from "@/shared/core/errors/common-errors";
+import { LogContextPort } from "@/shared/application/logging/log-context.port";
+import {
+  NotAllowedError,
+  ResourceNotFoundError,
+} from "@/shared/core/errors/common-errors";
 import type { DomainError } from "@/shared/core/errors/domain-error";
 import { type Either, left, right } from "@/shared/core/logic/either";
 import { unwrapOrThrow } from "@/shared/infra/http/errors/unwrap-or-throw";
@@ -95,8 +100,48 @@ class HttpFixturesController {
   }
 }
 
+/** How long `GET items/:id/slow` takes; e2e sets `LOG_SLOW_THRESHOLD_MS` below it. */
+export const SLOW_FIXTURE_DELAY_MS = 150;
+
+const itemNoteSchema = z.object({ note: z.string().optional() }).loose();
+
+class ItemNoteDto extends createZodDto(itemNoteSchema) {}
+
+/** Routes of the canonical log e2e (T3.08a). */
+@Controller(`${FIXTURES_PREFIX}/items`)
+class LoggingFixturesController {
+  constructor(private readonly logContext: LogContextPort) {}
+
+  /** Plays a use case that enriches the canonical line via `LogContextPort`. */
+  @Post(":id")
+  create(@Param("id") id: string, @Body() body: ItemNoteDto): { id: string } {
+    this.logContext.set({
+      itemId: id,
+      note: body.note ?? null,
+      tags: Array.from({ length: 15 }, (_, index) => `tag-${index}`),
+    });
+    return { id };
+  }
+
+  @Get("forbidden")
+  forbidden(): never {
+    return unwrapOrThrow(left(new NotAllowedError()));
+  }
+
+  @Get(":id")
+  find(@Param("id") id: string): { id: string } {
+    return { id };
+  }
+
+  @Get(":id/slow")
+  async findSlowly(@Param("id") id: string): Promise<{ id: string }> {
+    await sleep(SLOW_FIXTURE_DELAY_MS);
+    return { id };
+  }
+}
+
 @Module({
-  controllers: [HttpFixturesController],
+  controllers: [HttpFixturesController, LoggingFixturesController],
   providers: [RequestContextProbe],
 })
 export class HttpFixturesModule {}

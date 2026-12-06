@@ -1,7 +1,20 @@
 import type { FastifyInstance, FastifyRequest } from "fastify";
 import type { RequestContext } from "@/shared/application/context/request-context.port";
-import type { AlsRequestContext } from "@/shared/infra/context/als-request-context";
+import type {
+  AlsRequestContext,
+  RequestContextHandle,
+} from "@/shared/infra/context/als-request-context";
 import { CORRELATION_ID_HEADER, resolveCorrelationId } from "./correlation-id";
+
+const handles = new WeakMap<object, RequestContextHandle>();
+
+/**
+ * Live context of `request`, for hooks that run outside its async path
+ * (`onResponse`). `undefined` when the request never got a context.
+ */
+export const getRequestContextHandle = (
+  request: object
+): RequestContextHandle | undefined => handles.get(request);
 
 const initialContextOf = (
   request: FastifyRequest,
@@ -41,6 +54,9 @@ export const registerRequestContextHooks = (
       request.headers[CORRELATION_ID_HEADER]
     );
     reply.header(CORRELATION_ID_HEADER, correlationId);
-    context.run(initialContextOf(request, correlationId), done);
+    context.run(initialContextOf(request, correlationId), () => {
+      handles.set(request, context.handle());
+      done();
+    });
   });
 };

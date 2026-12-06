@@ -162,6 +162,49 @@ describe("AlsRequestContext", () => {
     });
   });
 
+  describe("handle", () => {
+    it("is a live view: sees tenant, actor and log attributes set after it was taken", () => {
+      const context = new AlsRequestContext();
+      const handle = context.run(contextOf("c"), () => {
+        const live = context.handle();
+        context.setTenant("org-late");
+        context.mergeLogAttributes({ planId: "p-1" });
+        context.mergeLogAttributes({ planId: "p-2", step: 2 });
+        return live;
+      });
+
+      expect(handle.current()).toMatchObject({
+        correlationId: "c",
+        tenantId: "org-late",
+      });
+      expect(handle.logAttributes()).toEqual({ planId: "p-2", step: 2 });
+    });
+
+    it("returns copies that do not change the store", () => {
+      const context = new AlsRequestContext();
+      context.run(contextOf("c"), () => {
+        const handle = context.handle();
+        context.mergeLogAttributes({ a: 1 });
+        (handle.logAttributes() as Record<string, unknown>).a = "tampered";
+        expect(handle.logAttributes()).toEqual({ a: 1 });
+      });
+    });
+
+    it("keeps log attributes out of current()", () => {
+      const context = new AlsRequestContext();
+      context.run(contextOf("c"), () => {
+        context.mergeLogAttributes({ a: 1 });
+        expect(context.current()).toEqual(contextOf("c"));
+      });
+    });
+
+    it("throws RequestContextNotActiveError outside a unit of work", () => {
+      expect(() => new AlsRequestContext().handle()).toThrow(
+        RequestContextNotActiveError
+      );
+    });
+  });
+
   describe("runAsSystem", () => {
     it("opens a SYSTEM context without tenant and with a new UUIDv7 correlation id", async () => {
       const context = new AlsRequestContext();
