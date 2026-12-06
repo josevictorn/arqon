@@ -31,6 +31,7 @@ export class GlobalDomainExceptionFilter implements ExceptionFilter {
     setHttpErrorContext(request, {
       code: error.code,
       exception,
+      i18nKey: error.i18nKey,
       status: error.status,
     });
 

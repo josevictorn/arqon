@@ -36,7 +36,7 @@ Boilerplate SaaS em **NestJS + Fastify** com DDD, Clean/Hexagonal Architecture e
 - `IntegrationEvent` segue o envelope do ADR-0019; `eventId`, `tenantId`, `correlationId`, `traceparent` e `actor` são preenchidos via `AsyncLocalStorage`, nunca à mão.
 - Contratos de evento nascem em Zod (`defineIntegrationEventContract`) e são a fonte única do JSON Schema no Schema Registry; mudança não `BACKWARD` = nova versão do tópico (ADR-0020).
 - Erros de domínio têm `code` + `i18nKey`; nada de mensagens hardcoded. Toda chave existe em `en` **e** `pt-BR`.
-- Logs `info`/`warn`/`error` vivem **só nas fronteiras** (Canonical Log Lines em HTTP, Kafka e Circuit Breakers — ver ADR-0013). Em Use Cases, use apenas `LoggerPort.debug()` ou `LogContextPort.set()`. Proibido *log-and-rethrow* e stack trace em erros 4xx de negócio.
+- Logs `info`/`warn`/`error` vivem **só nas fronteiras** (Canonical Log Lines em HTTP, Kafka e Circuit Breakers — ver ADR-0013). Em Use Cases, use apenas `LoggerPort.debug()` ou `LogContextPort.set()` (`src/shared/application/logging/`, ADR-0032). Proibido *log-and-rethrow* e stack trace em erros 4xx de negócio.
 - Nunca hardcode o nome do projeto (`arqon`) em `src/`; use variáveis de ambiente (`APP_NAME`, `APP_SLUG`) para permitir inicialização limpa de novos projetos (ver ADR-0012).
 - Proibido: `any` explícito, `console.log` em `src/`, `// @ts-ignore`, `biome-ignore` sem justificativa, desabilitar testes.
 - **Nunca faça `git commit` ou `git push`:** deixe todas as alterações na working tree para revisão e commit manual do humano.

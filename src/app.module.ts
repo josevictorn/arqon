@@ -8,12 +8,14 @@ import { UnitOfWorkModule } from "@/shared/infra/database/unit-of-work.module";
 import { HttpErrorsModule } from "@/shared/infra/http/errors/http-errors.module";
 import { HealthController } from "@/shared/infra/http/health/health.controller";
 import { ValidationModule } from "@/shared/infra/http/validation/validation.module";
+import { LoggingModule } from "@/shared/infra/observability/logging/logging.module";
 
 @Module({
   controllers: [HealthController],
   imports: [
     EnvModule,
     RequestContextModule,
+    LoggingModule,
     PrismaModule,
     UnitOfWorkModule,
     MongoReadModule,
