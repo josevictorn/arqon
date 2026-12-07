@@ -12,7 +12,7 @@ name: ${APP_SLUG:-arqon}
 services:
   # ─── core ────────────────────────────────────────────────────────────────
   postgres:
-    image: postgres:17.11-alpine
+    image: postgres:17.12-alpine
     profiles: [ core, full ]
     restart: unless-stopped
     environment:
@@ -88,7 +88,7 @@ services:
   #   - host clients:      localhost:${KAFKA_PORT}  (external listener)
   #   - other containers:  redpanda:29092           (internal listener)
   redpanda:
-    image: redpandadata/redpanda:v26.2.6
+    image: redpandadata/redpanda:v26.3.1
     profiles: [ messaging, full ]
     restart: unless-stopped
     command:
@@ -120,7 +120,7 @@ services:
       start_period: 10s
 
   redpanda-console:
-    image: redpandadata/console:v3.13.1
+    image: redpandadata/console:v3.15.0
     profiles: [ messaging, full ]
     restart: unless-stopped
     environment:
@@ -148,7 +148,7 @@ services:
 
   # ─── mail-storage ────────────────────────────────────────────────────────
   mailpit:
-    image: axllent/mailpit:v1.33.0
+    image: axllent/mailpit:v1.34.0
     profiles: [ mail-storage, full ]
     restart: unless-stopped
     environment:
@@ -167,7 +167,7 @@ services:
 
   # S3-compatible object storage (replaces MinIO — ADR-0021).
   rustfs:
-    image: rustfs/rustfs:1.0.4
+    image: rustfs/rustfs:1.0.7
     profiles: [ mail-storage, full ]
     restart: unless-stopped
     environment:
@@ -196,7 +196,7 @@ services:
   # ─── observability ───────────────────────────────────────────────────────
   # OTel Collector + Loki + Tempo + Prometheus + Grafana (ADR-0006).
   otel-lgtm:
-    image: grafana/otel-lgtm:0.39.0
+    image: grafana/otel-lgtm:0.41.2
     profiles: [ observability, full ]
     restart: unless-stopped
     environment:
