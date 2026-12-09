@@ -21,6 +21,9 @@ import {
 } from "@/shared/core/errors/common-errors";
 import type { DomainError } from "@/shared/core/errors/domain-error";
 import { type Either, left, right } from "@/shared/core/logic/either";
+import { RedisService } from "@/shared/infra/cache/redis.service";
+import { MongoReadService } from "@/shared/infra/database/mongodb/mongo-read.service";
+import { PrismaService } from "@/shared/infra/database/prisma/prisma.service";
 import { unwrapOrThrow } from "@/shared/infra/http/errors/unwrap-or-throw";
 import {
   idParamSchema,
@@ -140,8 +143,33 @@ class LoggingFixturesController {
   }
 }
 
+/** Read-only probe collection / key of the tracing e2e: never written. */
+export const TRACING_PROBE = "tracing_probe";
+
+/** Route of the tracing e2e (T3.08b): one request through the three stores. */
+@Controller(`${FIXTURES_PREFIX}/tracing`)
+class TracingFixturesController {
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly mongo: MongoReadService,
+    private readonly redis: RedisService
+  ) {}
+
+  @Get("stores")
+  async touchStores(): Promise<{ ok: true }> {
+    await this.prisma.client.$queryRaw`SELECT 1`;
+    await this.mongo.collection(TRACING_PROBE).findOne({});
+    await this.redis.client.get(TRACING_PROBE);
+    return { ok: true };
+  }
+}
+
 @Module({
-  controllers: [HttpFixturesController, LoggingFixturesController],
+  controllers: [
+    HttpFixturesController,
+    LoggingFixturesController,
+    TracingFixturesController,
+  ],
   providers: [RequestContextProbe],
 })
 export class HttpFixturesModule {}

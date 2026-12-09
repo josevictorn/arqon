@@ -10,6 +10,7 @@
 ## Onde fica cada coisa
 - `test/setup-{unit,int,e2e}.ts`: setup por nível. **int:** cada arquivo ganha um schema PostgreSQL migrado (`test_<worker>_<uuid>`, `test/support/postgres.ts`) e o `DATABASE_URL` (papel de runtime) aponta para ele; leia-o nos hooks, nunca no topo do módulo. Fixture que precisa furar RLS usa `withOwnerClient(getTestSchema().migrationUrl, …)`. Idem MongoDB (T3.06, `test/support/mongo.ts`): database `test_<worker>_<uuid>` por arquivo no `MONGODB_URI`, removido (`dropDatabase`) no final; inspecione com `withMongoClient` + `getTestMongoDatabase().name`. Idem Redis (T3.07, `test/support/redis.ts`): namespace `test:<worker>:<uuid>:` por arquivo no `REDIS_KEY_NAMESPACE` (chave física = namespace + `${APP_SLUG}:` + chave), limpo por `SCAN` + `UNLINK` no final, nunca `FLUSHALL`/`FLUSHDB`; inspecione chaves físicas com `withRedisClient` / `scanPhysicalKeys` + `getTestRedisNamespace()`. Boot que falha de propósito: `moduleRef.close()` relança o erro do `init()`, então feche o `MongoReadService` à mão.
 - `test/support/`: `createHttpTestApp()` (e2e com o mesmo setup HTTP do `main.ts`) e rotas fake (`http-fixtures.module.ts`), para não criar rota de teste em `src/`. Linhas de log: `createHttpTestApp(imports, { logDestination: capture.stream })` + `LogCapture` (`log-capture.ts`), com `LOG_LEVEL` via `vi.stubEnv` (o default é `silent`) e `await LogCapture.settle()` após o `inject`. Envs de log diferentes = arquivos diferentes: o `nestjs-pino` guarda um logger por grafo de módulos.
+- Tracing (T3.08b): `OTEL_SDK_DISABLED=true` é default em int/e2e. Só `test/tracing.e2e-spec.ts` liga o SDK em memória: `import "@/test/support/tracing-test-sdk";` como **primeira** linha (efeito colateral, que o Biome não reordena), depois `finishedSpans()` / `spanExporter.reset()`. Use `app.listen(0, "127.0.0.1")` + `fetch`: `inject()` não passa pelo `http` e não gera o span raiz.
 - `test/fakes/`: Fake Gateways (`FakePaymentGateway`, `FakeStorage`, `FakeEventBus`).
 - `test/factories/`: builders de entidades e read models (dados com `@faker-js/faker`).
 - Importe utilitários de `test/` pelo alias `@/test/*` (ex.: `@/test/factories/...`). **Não** use `@test/*`: o `noUndeclaredDependencies` do Biome lê `@test/x` como pacote npm com escopo e quebra o lint.
@@ -17,7 +18,7 @@
 - `test/architecture/`: prova das regras do `arch:check` (fixtures violam de propósito).
 - `test/infra/`: guardas de configuração (CI, compose, AGENTS.md).
 - `test/scripts/`: roda os `scripts/*.ts` reais com `node` numa cópia do repo em `os.tmpdir()` (nunca na working tree).
-  O `bootstrap-env.spec.ts` compila `src/` com o SWC do projeto em `os.tmpdir()` e roda o `main.js` real (pacotes via `NODE_PATH`).
+  O `bootstrap-env.spec.ts` compila `src/` com o SWC do projeto em `os.tmpdir()` e roda o `main.js` real (pacotes via `NODE_PATH`); o `instrumentation-preload.spec.ts` faz o mesmo com `node --require ./instrumentation.js`.
 - `test/setup-{int,e2e}.ts`: `NODE_ENV=test` e `LOG_LEVEL=silent` como defaults, depois `.env` e `.env.example` (sem sobrescrever o ambiente). Unit não lê `.env`: use `vi.stubEnv`.
 
 ## Obrigatórios

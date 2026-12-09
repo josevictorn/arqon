@@ -1,5 +1,6 @@
+import { TraceFlags, trace } from "@opentelemetry/api";
 import pino from "pino";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   buildPinoOptions,
   createLogDestination,
@@ -10,6 +11,18 @@ import {
 } from "./pino-options";
 
 const ISO_TIME = /^\d{4}-\d{2}-\d{2}T/u;
+const TRACE_ID = "4bf92f3577b34da6a3ce929d0e0e4736";
+const SPAN_ID = "00f067aa0ba902b7";
+
+/** Plays the SDK: `trace.getActiveSpan()` returns a span with these ids. */
+const activateSpan = () =>
+  vi.spyOn(trace, "getActiveSpan").mockReturnValue(
+    trace.wrapSpanContext({
+      spanId: SPAN_ID,
+      traceFlags: TraceFlags.SAMPLED,
+      traceId: TRACE_ID,
+    })
+  );
 const UNREDACTED_SECRET = /"s[013]"/u;
 
 const ENV = {
@@ -67,6 +80,39 @@ describe("buildPinoOptions", () => {
 
   it("covers every key at three depths", () => {
     expect(REDACT_PATHS).toHaveLength(REDACTED_LOG_KEYS.length * 3);
+  });
+
+  describe("trace correlation (T3.08b)", () => {
+    afterEach(() => {
+      vi.restoreAllMocks();
+    });
+
+    it("adds traceId and spanId of the active span", () => {
+      activateSpan();
+      const { lines, logger } = capture();
+
+      logger.info({ event: "x" });
+
+      expect(lines[0]).toMatchObject({ spanId: SPAN_ID, traceId: TRACE_ID });
+    });
+
+    it("adds neither field outside a span", () => {
+      const { lines, logger } = capture();
+
+      logger.info({ event: "x" });
+
+      expect(lines[0]).not.toHaveProperty("traceId");
+      expect(lines[0]).not.toHaveProperty("spanId");
+    });
+
+    it("lets the fields of the log call win over the active span", () => {
+      activateSpan();
+      const { lines, logger } = capture();
+
+      logger.info({ spanId: "explicit", traceId: null });
+
+      expect(lines[0]).toMatchObject({ spanId: "explicit", traceId: null });
+    });
   });
 
   it("serializes err with its stack", () => {

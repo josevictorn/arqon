@@ -2,6 +2,10 @@ import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import type pino from "pino";
 import { getRequestContextHandle } from "@/shared/infra/http/context/register-request-context-hooks";
 import { getHttpErrorContext } from "@/shared/infra/http/errors/http-error-context";
+import {
+  activeSpanIds,
+  type SpanIds,
+} from "@/shared/infra/observability/tracing/active-span";
 import { sanitizeLogAttributes } from "./sanitize-log-attributes";
 
 export const HTTP_REQUEST_COMPLETED_EVENT = "http.request.completed";
@@ -90,7 +94,8 @@ const buildCanonicalLine = (
   request: FastifyRequest,
   reply: FastifyReply,
   decision: Extract<CanonicalLogDecision, { emit: true }>,
-  durationMs: number
+  durationMs: number,
+  span: SpanIds | undefined
 ): Record<string, unknown> => {
   const handle = getRequestContextHandle(request);
   const context = handle?.current();
@@ -106,11 +111,11 @@ const buildCanonicalLine = (
     // Template (`/users/:id`), never the URL with ids; `null` when no route matched.
     route: request.routeOptions.url ?? null,
     slow: decision.slow,
-    // T3.08b fills both from the active OpenTelemetry span.
-    spanId: null,
+    // Span of the request as it entered the app (T3.08b); `null` without SDK.
+    spanId: span?.spanId ?? null,
     statusCode: reply.statusCode,
     tenantId: context?.tenantId ?? null,
-    traceId: null,
+    traceId: span?.traceId ?? null,
     userId: context?.actor.actorType === "USER" ? context.actor.actorId : null,
     // Stack only for 5xx: a 4xx business error never carries one (ADR-0013 §3).
     ...(decision.level === "error" && error !== undefined
@@ -127,13 +132,23 @@ const buildCanonicalLine = (
  * responses Nest's pipeline never reaches as a handler (unknown route `404`,
  * body parser errors) and those written by `GlobalDomainExceptionFilter`.
  * It runs outside the request's async path, so it reads the context through
- * the live handle saved by the `onRequest` hook (T3.05b).
+ * the live handle saved by the `onRequest` hook (T3.05b), and the trace ids
+ * through the ones its own `onRequest` hook captured from the active span
+ * (T3.08b): the `@fastify/otel` `request` span, child of the HTTP root.
  */
 export const registerCanonicalHttpLogHook = (
   fastify: FastifyInstance,
   logger: pino.Logger,
   policy: CanonicalLogPolicy
 ): void => {
+  const spans = new WeakMap<object, SpanIds>();
+  fastify.addHook("onRequest", (request, _reply, done) => {
+    const span = activeSpanIds();
+    if (span !== undefined) {
+      spans.set(request, span);
+    }
+    done();
+  });
   fastify.addHook("onResponse", (request, reply, done) => {
     const durationMs = Math.round(reply.elapsedTime);
     const decision = decideCanonicalLog(
@@ -146,7 +161,13 @@ export const registerCanonicalHttpLogHook = (
       policy
     );
     if (decision.emit) {
-      const line = buildCanonicalLine(request, reply, decision, durationMs);
+      const line = buildCanonicalLine(
+        request,
+        reply,
+        decision,
+        durationMs,
+        spans.get(request)
+      );
       logger[decision.level](
         line,
         `${request.method} ${request.routeOptions.url ?? "<unmatched>"} ${reply.statusCode}`

@@ -85,8 +85,9 @@ flowchart LR
 | [T3.06](./tasks/T3.06-mongo-read-module.md) | `MongoReadModule` + `MongoReadService` + registro/sincronização de índices de views + DB Mongo isolado por worker (int) | T3.01 | 0003, 0011 | ✅ |
 | [T3.07](./tasks/T3.07-redis-cache-lock.md) | `RedisModule` + `CacheGateway` adapter + `DistributedLockService` + prefixo Redis isolado por worker (int) | T3.01 | 0003, 0012, 0016 | ✅ |
 | [T3.08a](./tasks/T3.08a-canonical-logging.md) | Logging: `nestjs-pino`, Canonical Log Line HTTP, `LoggerPort` / `LogContextPort`, redact, sampling e logs de ciclo de vida | T3.02, T3.05b | 0006, 0013, 0032 | ✅ |
-| [T3.08b](./tasks/T3.08b-opentelemetry-tracing.md) | OTel `instrumentation.ts` (HTTP, Nest, Prisma, Mongo, Redis) + `traceId`/`spanId` nos logs | T3.08a, T3.05a, T3.06, T3.07 | 0006, 0012, 0013 | 📝 |
+| [T3.08b](./tasks/T3.08b-opentelemetry-tracing.md) | OTel `instrumentation.ts` (HTTP, Nest, Prisma, Mongo, Redis) + `traceId`/`spanId` nos logs | T3.08a, T3.05a, T3.06, T3.07 | 0006, 0012, 0013 | 👀 |
 | [T3.08c](./tasks/T3.08c-metrics-health-ready.md) | `/metrics` (`prom-client`) + `/health/ready` (PostgreSQL, MongoDB, Redis) | T3.05a, T3.06, T3.07, T3.08a | 0006, 0013 | 📝 |
+| [T3.08d](./tasks/T3.08d-otlp-logs-loki.md) | Logs via OTLP para o Loki (`otel-lgtm`) + correlação Log ↔ Trace no Grafana | T3.08a, T3.08b | 0006, 0013, ADR de transporte de logs (a propor) | ⛔ |
 | [T3.09](./tasks/T3.09-distributed-rate-limiting.md) | Rate limiting distribuído (Redis) por IP / usuário / organização (`OrganizationRateLimitPolicy`) | T3.07, T3.03 | 0013, 0016, 0018 | 📝 |
 | [T3.10](./tasks/T3.10-resilience-module.md) | `ResilienceModule` + `ResilienceRegistry` (`cockatiel`) + `@Resilient` + métricas/logs de breaker + `503` | T3.08a, T3.08c | 0005, 0013 | 📝 |
 | [T3.11](./tasks/T3.11-test-infrastructure.md) | Infra de testes: e2e isolado por arquivo, `createTestApp`, fakes (`FakeUnitOfWork`, cache, lock) com testes de contrato e base de factories | T3.05c, T3.06, T3.07 | 0009, 0011, 0025 | 📝 |
