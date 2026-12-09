@@ -5,6 +5,13 @@
 1. **Distributed Tracing (OpenTelemetry SDK — ver [ADR-0006](../decisions/0006-observabilidade.md))**:
    - O SDK do OpenTelemetry inicializa antes do NestJS (`instrumentation.ts`), instrumentando automaticamente **Fastify**, **NestJS Core (Controllers/Guards/Interceptors/Pipes)**, **Prisma (PostgreSQL)**, **MongoDB Driver**, **Redis (ioredis)** e **Kafka** (`@confluentinc/kafka-javascript` / propagação de `traceparent` via headers — ver [ADR-0004](../decisions/0004-cliente-kafka.md)).
    - Quando um Command grava um evento no `Outbox`, o `traceparent` atual é salvo junto no registro do Outbox. Quando o `OutboxRelayWorker` publica no Kafka e o **Projector** atualiza a View no **MongoDB**, o trace continua na mesma linha do tempo ponta a ponta no Grafana Tempo!
+   - **Implementação (T3.08b):**
+     - **Carregamento:** `src/instrumentation.ts` sobe o `NodeSDK` antes do `main`, por preload: `pnpm start` = `node --require ./dist/instrumentation.js dist/main.js`; `pnpm dev` = `nest start --watch --exec "node --require ./dist/instrumentation.js"`. As instrumentações patcheiam `@nestjs/core`, `fastify`, `mongodb` e `ioredis` no primeiro `require`: um import desses antes do SDK desliga os spans em silêncio. O `test/scripts/instrumentation-preload.spec.ts` garante que o preload não carrega nenhum deles e que, depois dele, `ioredis` e o `NestFactory` saem patcheados.
+     - **Env:** o preload valida o env com o mesmo `loadEnv()` do `main` (`.env` + schema Zod), já que roda antes do `EnvModule`. `OTEL_SDK_DISABLED=true` desliga tudo (é o default nos testes); env inválida não sobe SDK (o `main` reporta). `service.name` = `OTEL_SERVICE_NAME` (default `${APP_SLUG}-api`). Export OTLP `http/protobuf` em lote para `${OTEL_EXPORTER_OTLP_ENDPOINT}/v1/traces`; headers (`OTEL_EXPORTER_OTLP_HEADERS`), sampler e limites seguem as variáveis `OTEL_*` padrão, lidas pelo próprio SDK. Só traces: métricas são a T3.08c e logs via OTLP, a T3.08d.
+     - **Instrumentações** (`src/shared/infra/observability/tracing/instrumentations.ts`, lista única de produção e e2e): `http` (span raiz `SERVER`), `@fastify/otel` (span `request` e do handler, e o template da rota no nome do raiz; sem span por hook do Fastify), `nestjs-core` (controller/handler), `@prisma/instrumentation`, `mongodb` e `ioredis` (sem valores de query; argumentos do Redis mascarados).
+     - **Shutdown:** o `main.ts` fecha o app e depois chama `shutdownTracing()`, que descarrega os spans pendentes antes de `app.shutdown.completed`.
+     - **Logs ↔ traces:** um `mixin` do Pino põe `traceId` e `spanId` do span ativo em toda linha emitida dentro de um span. A linha canônica HTTP usa os ids capturados no `onRequest` (span `request` do `@fastify/otel`, filho do raiz), porque o `onResponse` roda fora do contexto async da requisição. O `traceId` do Problem Details é o do span ativo no filtro.
+   - **Como ver um trace em dev:** `pnpm infra:up:full` (ou só o profile `observability`), `pnpm dev`, faça uma requisição e copie o `traceId` da resposta de erro ou da linha de log. No Grafana (`http://localhost:${GRAFANA_PORT}`, default `3001`, `admin`/`admin`), abra **Explore → Tempo** e busque pelo trace ID, ou use o painel "Recent traces" do dashboard **Application — APM overview**. Sem o `otel-lgtm` de pé, a API sobe normal e os spans se perdem sem erro; use `OTEL_SDK_DISABLED=true` para nem instrumentar.
 2. **Logs Estruturados e Estratégia de Custo (`nestjs-pino` — ver [ADR-0013](../decisions/0013-estrategia-de-logging-canonical-logs-e-custo.md))**:
    - **Canonical Log Lines (Wide Events):** em vez de espalhar múltiplos `logger.info` por Controller, Use Case e Repository, cada unidade de trabalho emite **1 única linha canônica rica** no encerramento da fronteira, enriquecida durante a execução via `LogContextPort` (`AsyncLocalStorage`).
    - **Os 4 pontos estratégicos de emissão (`info`/`warn`/`error`):**
@@ -49,8 +56,8 @@
        "userId": null,                       // actorId quando actorType = USER
        "errorCode": null,                    // ex.: "COMMON.RESOURCE_NOT_FOUND" (vem do filtro)
        "i18nKey": null,                      // ex.: "errors.common.resource_not_found"
-       "traceId": null,                      // T3.08b
-       "spanId": null,                       // T3.08b
+       "traceId": "4bf9…4736",               // trace da requisição (T3.08b); null sem SDK
+       "spanId": "00f0…02b7",                // span `request` do @fastify/otel; null sem SDK
        "err": { "type": "Error", "message": "…", "stack": "…" }, // só em 5xx
        "msg": "POST /v1/organizations/:id 201"
      }

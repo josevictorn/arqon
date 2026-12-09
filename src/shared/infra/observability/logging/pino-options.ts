@@ -1,5 +1,6 @@
 import pino from "pino";
 import type { ReadonlyEnv } from "@/shared/infra/config/env.service";
+import { activeSpanIds } from "@/shared/infra/observability/tracing/active-span";
 
 /** Keys whose value never reaches a log line (ADR-0006 rule 4, ADR-0013). */
 export const REDACTED_LOG_KEYS = [
@@ -27,6 +28,8 @@ export type PinoOptionsEnv = Pick<
  * Options of the one Pino logger of the process. `level` as its label
  * (`"info"`, not `30`) and ISO timestamps; `service` / `env` are the only
  * low-cardinality fields meant for Loki stream labels (ADR-0013 §4.4).
+ * Every line written inside a span carries its `traceId` / `spanId`
+ * (T3.08b); fields of the log call itself win over the mixin.
  */
 export const buildPinoOptions = (env: PinoOptionsEnv): pino.LoggerOptions => ({
   base: { env: env.NODE_ENV, service: env.OTEL_SERVICE_NAME },
@@ -34,6 +37,7 @@ export const buildPinoOptions = (env: PinoOptionsEnv): pino.LoggerOptions => ({
     level: (label) => ({ level: label }),
   },
   level: env.LOG_LEVEL,
+  mixin: () => activeSpanIds() ?? {},
   redact: { censor: REDACTED_VALUE, paths: [...REDACT_PATHS] },
   serializers: { err: pino.stdSerializers.err },
   timestamp: pino.stdTimeFunctions.isoTime,
@@ -45,7 +49,7 @@ export const createStdoutDestination = (): pino.DestinationStream =>
 
 /**
  * Where the lines go: stdout, or `pino-pretty` (devDependency) in
- * development. Never a network transport: shipping logs is T3.08b (OTLP).
+ * development. Never a network transport: shipping logs is T3.08d (OTLP).
  */
 export const createLogDestination = (
   nodeEnv: ReadonlyEnv["NODE_ENV"]

@@ -1,6 +1,7 @@
+import { TraceFlags, trace } from "@opentelemetry/api";
 import Fastify, { type FastifyInstance } from "fastify";
 import pino from "pino";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { LogContextPort } from "@/shared/application/logging/log-context.port";
 import { AlsRequestContext } from "@/shared/infra/context/als-request-context";
 import { registerRequestContextHooks } from "@/shared/infra/http/context/register-request-context-hooks";
@@ -213,6 +214,34 @@ describe("registerCanonicalHttpLogHook", () => {
     ]);
     expect(JSON.stringify(lines)).not.toContain("u-9");
     expect(JSON.stringify(lines)).not.toContain("abc");
+  });
+
+  it("has null trace ids when no span is active", async () => {
+    await app.inject({ method: "GET", url: "/orgs/org-1/users/u-9" });
+    await settle();
+
+    expect(lines).toEqual([
+      expect.objectContaining({ spanId: null, traceId: null }),
+    ]);
+  });
+
+  it("carries the ids of the span active when the request arrived (T3.08b)", async () => {
+    const traceId = "4bf92f3577b34da6a3ce929d0e0e4736";
+    const spanId = "00f067aa0ba902b7";
+    // Active only while the request enters: the line must not read it later.
+    const getActiveSpan = vi.spyOn(trace, "getActiveSpan").mockReturnValueOnce(
+      trace.wrapSpanContext({
+        spanId,
+        traceFlags: TraceFlags.SAMPLED,
+        traceId,
+      })
+    );
+
+    await app.inject({ method: "GET", url: "/orgs/org-1/users/u-9" });
+    await settle();
+    getActiveSpan.mockRestore();
+
+    expect(lines).toEqual([expect.objectContaining({ spanId, traceId })]);
   });
 
   it("wraps a non-Error exception of a 5xx into err", async () => {

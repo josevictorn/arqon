@@ -74,6 +74,7 @@ describe("parseEnv", () => {
     ["TRUST_PROXY", "maybe"],
     ["API_DOCS_ENABLED", "sometimes"],
     ["MONGO_SYNC_INDEXES_ON_BOOT", "maybe"],
+    ["OTEL_SDK_DISABLED", "maybe"],
   ])("rejects %s=%s naming the key, never the value", (key, value) => {
     const issues = issuesOf({ ...ENV_EXAMPLE, [key]: value });
 
@@ -123,6 +124,7 @@ describe("parseEnv", () => {
       MONGODB_URI: "mongodb://localhost:27017/acme?replicaSet=rs0",
       NODE_ENV: "production",
       OTEL_EXPORTER_OTLP_ENDPOINT: "http://localhost:4318",
+      OTEL_SDK_DISABLED: false,
       OTEL_SERVICE_NAME: "acme-cloud-api",
       PORT: 3000,
       REDIS_KEY_NAMESPACE: "",
@@ -160,6 +162,15 @@ describe("parseEnv", () => {
     expect(result.isRight() && result.value.MONGO_SYNC_INDEXES_ON_BOOT).toBe(
       expected
     );
+  });
+
+  it.each([
+    ["true", true],
+    ["false", false],
+  ])("parses OTEL_SDK_DISABLED=%s as a boolean", (raw, expected) => {
+    const result = parseEnv({ ...VALID, OTEL_SDK_DISABLED: raw });
+
+    expect(result.isRight() && result.value.OTEL_SDK_DISABLED).toBe(expected);
   });
 
   it.each([

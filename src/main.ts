@@ -16,6 +16,7 @@ import {
   registerGracefulShutdown,
 } from "@/shared/infra/observability/logging/process-lifecycle";
 import { ROOT_LOGGER } from "@/shared/infra/observability/logging/root-logger";
+import { shutdownTracing } from "@/shared/infra/observability/tracing/start-tracing";
 import { AppModule } from "./app.module";
 
 async function bootstrap(): Promise<void> {
@@ -40,7 +41,16 @@ async function bootstrap(): Promise<void> {
     const logger = app.get<symbol, pino.Logger>(ROOT_LOGGER);
     const port = config.get("PORT");
     await app.listen(port, "0.0.0.0");
-    registerGracefulShutdown(app, logger);
+    // Spans of the last requests are flushed only after the app stops taking them.
+    registerGracefulShutdown(
+      {
+        close: async () => {
+          await app.close();
+          await shutdownTracing();
+        },
+      },
+      logger
+    );
     logBootstrapCompleted(logger, { nodeEnv: config.get("NODE_ENV"), port });
   } catch (error) {
     // The Nest container may not exist: a standalone logger, synchronous so

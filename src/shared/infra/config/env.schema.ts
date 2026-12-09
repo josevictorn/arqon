@@ -67,6 +67,7 @@ export const envSchema = z
     MONGODB_URI: z.string().regex(MONGODB_URI_PATTERN),
     NODE_ENV: z.enum(NODE_ENVS).default("development"),
     OTEL_EXPORTER_OTLP_ENDPOINT: z.url({ protocol: HTTP_PROTOCOL }),
+    OTEL_SDK_DISABLED: z.stringbool().default(false),
     OTEL_SERVICE_NAME: z.string().trim().min(1).optional(),
     PORT: z.coerce.number().int().min(1).max(MAX_PORT).default(DEFAULT_PORT),
     /**
