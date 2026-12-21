@@ -19,7 +19,7 @@ export class PlanQuotaExceededError extends DomainError {
 }
 ```
 
-2. O controller converte o `Either` com `unwrapOrThrow(result)`: um `Left` vira `DomainErrorHttpException` (exceção da fronteira HTTP que embrulha o `DomainError`), e o `GlobalDomainExceptionFilter` a captura. O filtro também trata erros de validação (`400 COMMON.VALIDATION_FAILED`), exceções do Nest/Fastify e exceções não tratadas (`500 COMMON.INTERNAL_ERROR`, com `detail` genérico). Ele resolve o idioma do usuário via `nestjs-i18n` (header `Accept-Language: pt-BR` ou `en`) e responde em Problem Details ([RFC 9457](https://www.rfc-editor.org/rfc/rfc9457)) com `Content-Type: application/problem+json`. O formato e a tabela de mapeamento completos estão no [ADR-0029](../decisions/0029-formato-do-erro-http-e-either-para-http.md):
+2. O controller converte o `Either` com `unwrapOrThrow(result)`: um `Left` vira `DomainErrorHttpException` (exceção da fronteira HTTP que embrulha o `DomainError`), e o `GlobalDomainExceptionFilter` a captura. O filtro também trata erros de validação (`400 COMMON.VALIDATION_FAILED`), exceções do Nest/Fastify, integração externa indisponível (`503 COMMON.SERVICE_UNAVAILABLE` + `Retry-After`, [ADR-0035](../decisions/0035-integracao-externa-indisponivel-responde-503.md)) e exceções não tratadas (`500 COMMON.INTERNAL_ERROR`, com `detail` genérico). Ele resolve o idioma do usuário via `nestjs-i18n` (header `Accept-Language: pt-BR` ou `en`) e responde em Problem Details ([RFC 9457](https://www.rfc-editor.org/rfc/rfc9457)) com `Content-Type: application/problem+json`. O formato e a tabela de mapeamento completos estão no [ADR-0029](../decisions/0029-formato-do-erro-http-e-either-para-http.md):
 
 ```json
 {

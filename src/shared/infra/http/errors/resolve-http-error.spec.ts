@@ -10,6 +10,8 @@ import { ZodValidationException } from "nestjs-zod";
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
 import { ResourceNotFoundError } from "@/shared/core/errors/common-errors";
+import { IntegrationUnavailableError } from "@/shared/infra/resilience/integration-unavailable.error";
+import { TransientIntegrationError } from "@/shared/infra/resilience/transient-integration.error";
 import { DomainErrorHttpException } from "./domain-error-http.exception";
 import { resolveHttpError } from "./resolve-http-error";
 
@@ -101,6 +103,52 @@ describe("resolveHttpError", () => {
       code: "COMMON.PAYLOAD_TOO_LARGE",
       i18nKey: "errors.common.payload_too_large",
       status: 413,
+    });
+  });
+
+  describe("unavailable integration (ADR-0035)", () => {
+    const unavailable = {
+      args: {},
+      code: "COMMON.SERVICE_UNAVAILABLE",
+      i18nKey: "errors.common.service_unavailable",
+      status: 503,
+    };
+
+    it("maps an open circuit to 503 with its Retry-After", () => {
+      const exception = new IntegrationUnavailableError({
+        cause: new Error(
+          "Execution prevented because the circuit breaker is open"
+        ),
+        integration: "payment.stripe",
+        reason: "circuit_open",
+        retryAfterSeconds: 12,
+      });
+
+      expect(resolveHttpError(exception)).toEqual({
+        ...unavailable,
+        retryAfterSeconds: 12,
+      });
+    });
+
+    it("maps bulkhead full and timeout to 503 without Retry-After", () => {
+      for (const reason of ["bulkhead_full", "timeout"] as const) {
+        const exception = new IntegrationUnavailableError({
+          cause: undefined,
+          integration: "payment.stripe",
+          reason,
+        });
+
+        expect(resolveHttpError(exception)).toEqual(unavailable);
+      }
+    });
+
+    it("maps a TransientIntegrationError (retries exhausted) to 503, even a 429 from the provider", () => {
+      expect(
+        resolveHttpError(TransientIntegrationError.fromHttpStatus(429))
+      ).toEqual(unavailable);
+      expect(resolveHttpError(TransientIntegrationError.network())).toEqual(
+        unavailable
+      );
     });
   });
 

@@ -32,6 +32,8 @@ import {
   idParamSchema,
   uuidV7Schema,
 } from "@/shared/infra/http/validation/uuid-v7.schema";
+import { Resilient } from "@/shared/infra/resilience/resilient.decorator";
+import { TransientIntegrationError } from "@/shared/infra/resilience/transient-integration.error";
 
 /** Routes used only by the e2e tests, to keep fake endpoints out of `src/`. */
 export const FIXTURES_PREFIX = "__fixtures__";
@@ -189,6 +191,45 @@ class RateLimitFixturesController {
   }
 }
 
+/** Integration of the fake provider of the resilience e2e (T3.10). */
+export const FAKE_PROVIDER_INTEGRATION = "test.fake-provider";
+
+/**
+ * Plays an adapter of `src/integrations/`: no retry, and one failed call
+ * opens its circuit, so the e2e needs one request to open it.
+ */
+@Injectable()
+export class FakeProviderAdapter {
+  calls = 0;
+
+  @Resilient(FAKE_PROVIDER_INTEGRATION, {
+    circuitBreaker: { consecutiveFailures: 1 },
+    retry: { maxRetries: 0 },
+  })
+  async charge(
+    outcome: "fail" | "ok",
+    _signal?: AbortSignal
+  ): Promise<{ charged: true }> {
+    this.calls += 1;
+    await Promise.resolve();
+    if (outcome === "fail") {
+      throw TransientIntegrationError.fromHttpStatus(503);
+    }
+    return { charged: true };
+  }
+}
+
+/** Route of the resilience e2e (T3.10): plays a use case calling the adapter. */
+@Controller(`${FIXTURES_PREFIX}/resilience`)
+class ResilienceFixturesController {
+  constructor(private readonly provider: FakeProviderAdapter) {}
+
+  @Get("charge/:outcome")
+  charge(@Param("outcome") outcome: string): Promise<{ charged: true }> {
+    return this.provider.charge(outcome === "fail" ? "fail" : "ok");
+  }
+}
+
 /** Header that plays `X-Organization-Id` until the guards of T5.06 exist. */
 export const TEST_TENANT_HEADER = "x-organization-id";
 
@@ -223,8 +264,9 @@ export const fixedOrganizationRpm = (
     HttpFixturesController,
     LoggingFixturesController,
     RateLimitFixturesController,
+    ResilienceFixturesController,
     TracingFixturesController,
   ],
-  providers: [RequestContextProbe],
+  providers: [FakeProviderAdapter, RequestContextProbe],
 })
 export class HttpFixturesModule {}

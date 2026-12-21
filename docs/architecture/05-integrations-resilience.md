@@ -20,6 +20,40 @@ Nenhuma chamada HTTP externa é feita "crua". Aplicamos políticas compostas via
                  └─> 4. Timeout (Cancela tentativa individual se passar de 5000ms)
 ```
 
+Implementado na T3.10 em `src/shared/infra/resilience/` (`ResilienceModule`, global):
+
+- **Uma política por integração:** o `ResilienceRegistry.get("<dominio>.<provedor>", overrides?)` cria a política na primeira chamada e a reaproveita. Todos os métodos de `payment.stripe` dividem o mesmo bulkhead e o mesmo circuito; `payment.asaas` tem os seus. Overrides só em código, iguais em todos os métodos da integração (senão o boot falha).
+- **Composição:** `wrap(bulkhead(20, 0), circuitBreaker(ConsecutiveBreaker(5), 30 s), retry(3, ExponentialBackoff 500 ms com fullJitter), timeout(5000 ms, Aggressive))`. O breaker fica **fora** do retry: conta **uma** falha por chamada, depois dos retries (5 chamadas com 4 tentativas cada abrem o circuito). Os delays sorteados ficam em `[0, 500)`, `[0, 1000)` e `[0, 2000)` ms.
+- **O que é transitório:** só `TransientIntegrationError` (fábricas `fromHttpStatus` para `429`/`5xx`, `timeout`, `network`) e o timeout da própria política. Qualquer outro erro (ex.: `4xx` de negócio já mapeado pelo adapter para erro do contrato) não é repetido e não conta para o breaker.
+- **Cancelamento:** o timeout aborta o `AbortSignal` da tentativa. O método decorado declara `signal?: AbortSignal` como **último** parâmetro e o repassa ao HTTP/SDK; o decorator o preenche (combinado com um `signal` do chamador, se houver).
+- **Para o cliente HTTP ([ADR-0035](../decisions/0035-integracao-externa-indisponivel-responde-503.md)):** circuito aberto, bulkhead cheio e timeout viram `IntegrationUnavailableError`; com os retries esgotados sobe o próprio `TransientIntegrationError`. Os dois respondem `503 COMMON.SERVICE_UNAVAILABLE`, com `Retry-After` quando o circuito está aberto. Sem fallback para outro provedor (ADR-0005).
+- **Observabilidade (ADR-0013 §1.3):** logs só em transição ou anomalia, no `ROOT_LOGGER`: `resilience.circuit_breaker.opened` (`error`), `half_open` (`warn`), `closed` (`info`), `resilience.retry.scheduled` (`warn`, com `attempt`, `delayMs`) e `resilience.timeout` (`warn`), sempre com `integration`, `operation`, `attempt` e `durationMs`. Chamada bem-sucedida não loga. Métricas (prefixadas por `APP_SLUG`, label `integration`): `resilience_circuit_state` (0 fechado, 1 aberto, 2 meio-aberto), `resilience_retries_total`, `resilience_timeouts_total` e `resilience_bulkhead_rejections_total`.
+- **Estado por processo:** cada réplica tem o seu circuito (estado em memória, sem Redis).
+
+Exemplo de adapter (F5):
+
+```ts
+@Injectable()
+export class StripePaymentAdapter extends PaymentGateway {
+  @Resilient("payment.stripe")
+  async charge(input: ChargeInput, signal?: AbortSignal): Promise<Charge> {
+    let response: Response;
+    try {
+      response = await fetch(url, { body, method: "POST", signal });
+    } catch (error) {
+      throw TransientIntegrationError.network(error); // rede: repete
+    }
+    if (TransientIntegrationError.isTransientStatus(response.status)) {
+      throw TransientIntegrationError.fromHttpStatus(response.status); // 429/5xx: repete
+    }
+    if (!response.ok) {
+      throw new PaymentDeclinedError(...); // 4xx de negócio: erro do contrato, não repete
+    }
+    return StripeAclMapper.toCharge(await response.json());
+  }
+}
+```
+
 ## 6.3. Rate Limiting Distribuído (Redis)
 Implementado na T3.09 em `src/shared/infra/http/rate-limit/`: um guard global (`RateLimitGuard`) sobre o `@nestjs/throttler`, com os contadores no **Redis**, compartilhados por todas as réplicas.
 
