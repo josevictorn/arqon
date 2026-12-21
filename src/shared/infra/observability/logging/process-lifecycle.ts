@@ -1,3 +1,4 @@
+import { setTimeout as sleep } from "node:timers/promises";
 import type pino from "pino";
 
 /** Lifecycle events of the process (ADR-0013 §1.4). */
@@ -12,6 +13,12 @@ export const LIFECYCLE_EVENTS = {
 export const SHUTDOWN_SIGNALS = ["SIGTERM", "SIGINT"] as const;
 
 export type ShutdownSignal = (typeof SHUTDOWN_SIGNALS)[number];
+
+/**
+ * Longest wait for the logger to write out its last lines before the signal
+ * is re-raised: a stuck transport must not keep the process alive.
+ */
+export const LOG_FLUSH_TIMEOUT_MS = 1000;
 
 export interface ClosableApp {
   readonly close: () => Promise<void>;
@@ -53,11 +60,32 @@ export const logBootstrapFailed = (
 };
 
 /**
+ * Waits until the lines already logged are written out: `pino-pretty` (dev)
+ * runs in a worker thread, and a process ended by a signal never lets it
+ * drain, so the last lines would be lost. Resolves after `timeoutMs` at the
+ * latest and never rejects (a flush error only costs those lines).
+ */
+export const flushLogger = async (
+  logger: pino.Logger,
+  timeoutMs: number = LOG_FLUSH_TIMEOUT_MS
+): Promise<void> => {
+  const flushed = new Promise<void>((resolve) => {
+    logger.flush(() => resolve());
+  });
+  // A ref'd timer on purpose: the transport worker is unref'd, so without it
+  // the loop could empty during the wait and the process exit with code 0
+  // instead of ending with the re-raised signal.
+  await Promise.race([flushed, sleep(timeoutMs)]);
+};
+
+/**
  * Replaces `app.enableShutdownHooks()`: on the first `SIGTERM` / `SIGINT`,
  * logs `app.shutdown.initiated` before any Nest hook runs, closes the app
  * (`onModuleDestroy`, `onApplicationShutdown`...), logs
- * `app.shutdown.completed` and re-raises the signal, as Nest does, so the
- * process ends with it. A failed close is logged and ends with exit code 1.
+ * `app.shutdown.completed`, flushes the logger (`flushLogger`) and re-raises
+ * the signal, as Nest does, so the process ends with it. A failed close is
+ * logged and ends with exit code 1 (the process then exits on its own, and
+ * Pino flushes its transport on exit).
  */
 export const registerGracefulShutdown = (
   app: ClosableApp,
@@ -91,6 +119,7 @@ export const registerGracefulShutdown = (
       { event: LIFECYCLE_EVENTS.shutdownCompleted, signal },
       "Shutdown completed"
     );
+    await flushLogger(logger);
     target.kill(target.pid, signal);
   };
   for (const signal of SHUTDOWN_SIGNALS) {

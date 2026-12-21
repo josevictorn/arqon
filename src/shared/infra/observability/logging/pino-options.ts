@@ -49,7 +49,8 @@ export const createStdoutDestination = (): pino.DestinationStream =>
 
 /**
  * Where the lines go: stdout, or `pino-pretty` (devDependency) in
- * development. Never a network transport: shipping logs is T3.08d (OTLP).
+ * development. Never a network transport: OTLP shipping is a second stream
+ * on the same lines (`withOtlpLogStream`, ADR-0034).
  */
 export const createLogDestination = (
   nodeEnv: ReadonlyEnv["NODE_ENV"]

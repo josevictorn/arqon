@@ -9,9 +9,12 @@ export const LOG_LEVELS = [
   "fatal",
   "silent",
 ] as const;
+/** `OTEL_LOGS_EXPORTER` values the app supports (ADR-0034). */
+export const OTEL_LOGS_EXPORTERS = ["otlp", "none"] as const;
 
 export type NodeEnv = (typeof NODE_ENVS)[number];
 export type LogLevel = (typeof LOG_LEVELS)[number];
+export type OtelLogsExporter = (typeof OTEL_LOGS_EXPORTERS)[number];
 
 /** ADR-0013 §4.2: `info` in prod, `debug` in dev, `silent` in test. */
 const DEFAULT_LOG_LEVEL: Readonly<Record<NodeEnv, LogLevel>> = {
@@ -19,6 +22,17 @@ const DEFAULT_LOG_LEVEL: Readonly<Record<NodeEnv, LogLevel>> = {
   production: "info",
   test: "silent",
 };
+
+/**
+ * ADR-0034: OTLP logs on in dev (`otel-lgtm`), off in test and production
+ * (where the derived project picks OTLP or an agent reading stdout).
+ */
+const DEFAULT_OTEL_LOGS_EXPORTER: Readonly<Record<NodeEnv, OtelLogsExporter>> =
+  {
+    development: "otlp",
+    production: "none",
+    test: "none",
+  };
 
 const DEFAULT_PORT = 3000;
 const MAX_PORT = 65_535;
@@ -74,6 +88,8 @@ export const envSchema = z
     MONGODB_URI: z.string().regex(MONGODB_URI_PATTERN),
     NODE_ENV: z.enum(NODE_ENVS).default("development"),
     OTEL_EXPORTER_OTLP_ENDPOINT: z.url({ protocol: HTTP_PROTOCOL }),
+    /** Also ships each log line via OTLP (ADR-0034); stdout always gets it. */
+    OTEL_LOGS_EXPORTER: z.enum(OTEL_LOGS_EXPORTERS).optional(),
     OTEL_SDK_DISABLED: z.stringbool().default(false),
     OTEL_SERVICE_NAME: z.string().trim().min(1).optional(),
     PORT: z.coerce.number().int().min(1).max(MAX_PORT).default(DEFAULT_PORT),
@@ -89,11 +105,21 @@ export const envSchema = z
     /** Trust `X-Forwarded-*` (only behind a known proxy / load balancer). */
     TRUST_PROXY: z.stringbool().default(false),
   })
-  .transform(({ API_DOCS_ENABLED, LOG_LEVEL, OTEL_SERVICE_NAME, ...env }) => ({
-    ...env,
-    API_DOCS_ENABLED: API_DOCS_ENABLED ?? env.NODE_ENV !== "production",
-    LOG_LEVEL: LOG_LEVEL ?? DEFAULT_LOG_LEVEL[env.NODE_ENV],
-    OTEL_SERVICE_NAME: OTEL_SERVICE_NAME ?? `${env.APP_SLUG}-api`,
-  }));
+  .transform(
+    ({
+      API_DOCS_ENABLED,
+      LOG_LEVEL,
+      OTEL_LOGS_EXPORTER,
+      OTEL_SERVICE_NAME,
+      ...env
+    }) => ({
+      ...env,
+      API_DOCS_ENABLED: API_DOCS_ENABLED ?? env.NODE_ENV !== "production",
+      LOG_LEVEL: LOG_LEVEL ?? DEFAULT_LOG_LEVEL[env.NODE_ENV],
+      OTEL_LOGS_EXPORTER:
+        OTEL_LOGS_EXPORTER ?? DEFAULT_OTEL_LOGS_EXPORTER[env.NODE_ENV],
+      OTEL_SERVICE_NAME: OTEL_SERVICE_NAME ?? `${env.APP_SLUG}-api`,
+    })
+  );
 
 export type Env = z.infer<typeof envSchema>;

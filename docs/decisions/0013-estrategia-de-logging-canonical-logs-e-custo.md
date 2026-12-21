@@ -1,6 +1,6 @@
 # ADR-0013: Estratégia de logging — Canonical Log Lines (Wide Events), taxonomia e controle de custo
 
-- **Status:** Aceito — complementado por [ADR-0032](./0032-portas-de-logging-em-shared-application.md) (as portas `LoggerPort` / `LogContextPort` ficam em `src/shared/application/logging/`, não em `shared/core`)
+- **Status:** Aceito — complementado por [ADR-0032](./0032-portas-de-logging-em-shared-application.md) (as portas `LoggerPort` / `LogContextPort` ficam em `src/shared/application/logging/`, não em `shared/core`) e por [ADR-0034](./0034-transporte-de-logs-stdout-e-otlp-opcional.md) (via OTLP, os stream labels do Loki são `service_name` e `deployment_environment_name`; o `level` fica em `detected_level` e no JSON da linha — §4.4)
 - **Data:** 2026-11-01
 - **Decisores:** José Victor
 - **Tasks relacionadas:** T3.02, T3.08, T3.10, T4.03, T4.04, T4.05
