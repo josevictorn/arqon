@@ -54,6 +54,9 @@ describe("parseEnv", () => {
       LOG_SLOW_THRESHOLD_MS: 500,
       NODE_ENV: "development",
       PORT: 3000,
+      RATE_LIMIT_DEFAULT_LIMIT: 100,
+      RATE_LIMIT_DEFAULT_TTL_MS: 60_000,
+      RATE_LIMIT_ORG_DEFAULT_RPM: 600,
     });
   });
 
@@ -70,6 +73,9 @@ describe("parseEnv", () => {
     ["LOG_SLOW_THRESHOLD_MS", "-5"],
     ["HEALTH_CHECK_TIMEOUT_MS", "-1"],
     ["HEALTH_CHECK_TIMEOUT_MS", "1.5"],
+    ["RATE_LIMIT_DEFAULT_LIMIT", "many"],
+    ["RATE_LIMIT_DEFAULT_TTL_MS", "1.5"],
+    ["RATE_LIMIT_ORG_DEFAULT_RPM", "-60"],
     ["LOG_LEVEL", "verbose"],
     ["NODE_ENV", "staging"],
     ["CORS_ORIGINS", "http://ok.test,ftp://nope.test"],
@@ -132,6 +138,9 @@ describe("parseEnv", () => {
       OTEL_SDK_DISABLED: false,
       OTEL_SERVICE_NAME: "acme-cloud-api",
       PORT: 3000,
+      RATE_LIMIT_DEFAULT_LIMIT: 100,
+      RATE_LIMIT_DEFAULT_TTL_MS: 60_000,
+      RATE_LIMIT_ORG_DEFAULT_RPM: 600,
       REDIS_KEY_NAMESPACE: "",
       REDIS_URL: "redis://localhost:6379",
       TRUST_PROXY: false,

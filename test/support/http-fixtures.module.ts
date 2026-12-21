@@ -8,6 +8,7 @@ import {
   Param,
   Post,
 } from "@nestjs/common";
+import type { NestFastifyApplication } from "@nestjs/platform-fastify";
 import { createZodDto } from "nestjs-zod";
 import { z } from "zod";
 import {
@@ -15,6 +16,7 @@ import {
   RequestContextPort,
 } from "@/shared/application/context/request-context.port";
 import { LogContextPort } from "@/shared/application/logging/log-context.port";
+import { OrganizationRateLimitPolicy } from "@/shared/application/rate-limit/organization-rate-limit.policy";
 import {
   NotAllowedError,
   ResourceNotFoundError,
@@ -25,6 +27,7 @@ import { RedisService } from "@/shared/infra/cache/redis.service";
 import { MongoReadService } from "@/shared/infra/database/mongodb/mongo-read.service";
 import { PrismaService } from "@/shared/infra/database/prisma/prisma.service";
 import { unwrapOrThrow } from "@/shared/infra/http/errors/unwrap-or-throw";
+import { RateLimit } from "@/shared/infra/http/rate-limit/rate-limit.decorator";
 import {
   idParamSchema,
   uuidV7Schema,
@@ -164,10 +167,62 @@ class TracingFixturesController {
   }
 }
 
+/** Routes of the rate limit e2e (T3.09). */
+@Controller(`${FIXTURES_PREFIX}/rate-limit`)
+class RateLimitFixturesController {
+  @Get("by-ip")
+  @RateLimit({ by: "ip", limit: 2, ttl: "1m" })
+  byIp(): { ok: true } {
+    return { ok: true };
+  }
+
+  @Get("single")
+  @RateLimit({ by: "ip", limit: 1, ttl: "1m" })
+  single(): { ok: true } {
+    return { ok: true };
+  }
+
+  /** Only the global and the organization limits apply. */
+  @Get("tenant")
+  tenant(): { ok: true } {
+    return { ok: true };
+  }
+}
+
+/** Header that plays `X-Organization-Id` until the guards of T5.06 exist. */
+export const TEST_TENANT_HEADER = "x-organization-id";
+
+/**
+ * Plays `TenantContextGuard` (T5.06) for the e2e: an `onRequest` hook, after
+ * the one that opens the `RequestContext`, so the tenant is set before any
+ * guard runs. Pass it as `createHttpTestApp(…, { configureApp })`.
+ */
+export const setTenantFromTestHeader = (app: NestFastifyApplication): void => {
+  const requestContext = app.get(RequestContextPort);
+  app
+    .getHttpAdapter()
+    .getInstance()
+    .addHook("onRequest", (request, _reply, done) => {
+      const tenantId = request.headers[TEST_TENANT_HEADER];
+      if (typeof tenantId === "string") {
+        requestContext.setTenant(tenantId);
+      }
+      done();
+    });
+};
+
+/** `OrganizationRateLimitPolicy` with the same RPM for every organization. */
+export const fixedOrganizationRpm = (
+  rpm: number
+): OrganizationRateLimitPolicy => ({
+  getRpm: () => Promise.resolve(rpm),
+});
+
 @Module({
   controllers: [
     HttpFixturesController,
     LoggingFixturesController,
+    RateLimitFixturesController,
     TracingFixturesController,
   ],
   providers: [RequestContextProbe],

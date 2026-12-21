@@ -6,6 +6,7 @@ import { AlsRequestContext } from "@/shared/infra/context/als-request-context";
 import { CORRELATION_ID_HEADER } from "@/shared/infra/http/context/correlation-id";
 import { registerRequestContextHooks } from "@/shared/infra/http/context/register-request-context-hooks";
 import { setupApiDocs } from "@/shared/infra/http/openapi/setup-api-docs";
+import { RATE_LIMIT_HEADERS } from "@/shared/infra/http/rate-limit/rate-limit.guard";
 import { registerCanonicalHttpLogHook } from "@/shared/infra/observability/logging/canonical-http-log";
 import { NestPinoLogger } from "@/shared/infra/observability/logging/nest-pino-logger";
 import { ROOT_LOGGER } from "@/shared/infra/observability/logging/root-logger";
@@ -25,7 +26,13 @@ export const CORS_ALLOWED_HEADERS = [
 ] as const;
 
 /** Response headers a browser client may read cross-origin. */
-export const CORS_EXPOSED_HEADERS = [CORRELATION_ID_HEADER] as const;
+export const CORS_EXPOSED_HEADERS = [
+  CORRELATION_ID_HEADER,
+  RATE_LIMIT_HEADERS.limit,
+  RATE_LIMIT_HEADERS.remaining,
+  RATE_LIMIT_HEADERS.reset,
+  RATE_LIMIT_HEADERS.retryAfter,
+] as const;
 
 /**
  * HTTP configuration shared by `main.ts` and the e2e tests, so tests run the

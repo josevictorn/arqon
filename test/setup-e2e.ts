@@ -1,5 +1,7 @@
 import "reflect-metadata";
+import { afterAll, beforeAll } from "vitest";
 import { loadEnvFile } from "@/shared/infra/config/load-env";
+import { isolateRedisNamespace } from "@/test/support/redis";
 
 // T3.01: test defaults first, so they win over the files below
 // (`loadEnvFile` never overwrites a variable that is already set).
@@ -13,4 +15,13 @@ process.env.OTEL_SDK_DISABLED ??= "true";
 loadEnvFile(".env");
 loadEnvFile(".env.example");
 
-// Placeholder: per-file isolated infrastructure arrives in T3.11.
+// T3.09: a Redis key namespace per file (as in `test/setup-int.ts`), so the
+// rate limit counters never leak between files or between runs. Runs before
+// the file's own `beforeAll`. PostgreSQL and MongoDB per file arrive in T3.11.
+let dropRedisNamespace: (() => Promise<void>) | undefined;
+beforeAll(() => {
+  dropRedisNamespace = isolateRedisNamespace();
+});
+afterAll(async () => {
+  await dropRedisNamespace?.();
+});

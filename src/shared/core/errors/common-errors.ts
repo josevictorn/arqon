@@ -97,3 +97,18 @@ export class LockNotAcquiredError extends DomainError {
     });
   }
 }
+
+/**
+ * The caller exceeded a rate limit (T3.09): per IP, user or organization.
+ * `retryAfterSeconds` is also sent in the `Retry-After` header.
+ */
+export class TooManyRequestsError extends DomainError {
+  constructor(retryAfterSeconds: number) {
+    super({
+      args: { retryAfterSeconds },
+      code: "COMMON.TOO_MANY_REQUESTS",
+      httpStatus: 429,
+      i18nKey: "errors.common.too_many_requests",
+    });
+  }
+}

@@ -38,6 +38,9 @@ const DEFAULT_PORT = 3000;
 const MAX_PORT = 65_535;
 const DEFAULT_LOG_SLOW_THRESHOLD_MS = 500;
 const DEFAULT_HEALTH_CHECK_TIMEOUT_MS = 1000;
+const DEFAULT_RATE_LIMIT_LIMIT = 100;
+const DEFAULT_RATE_LIMIT_TTL_MS = 60_000;
+const DEFAULT_RATE_LIMIT_ORG_RPM = 600;
 
 /** Kebab-case project slug (ADR-0012), e.g. `acme-cloud`. */
 const SLUG_PATTERN = /^[a-z][a-z0-9-]*$/u;
@@ -93,6 +96,27 @@ export const envSchema = z
     OTEL_SDK_DISABLED: z.stringbool().default(false),
     OTEL_SERVICE_NAME: z.string().trim().min(1).optional(),
     PORT: z.coerce.number().int().min(1).max(MAX_PORT).default(DEFAULT_PORT),
+    /** Global limit per user (or IP, without one) of each route (T3.09). */
+    RATE_LIMIT_DEFAULT_LIMIT: z.coerce
+      .number()
+      .int()
+      .positive()
+      .default(DEFAULT_RATE_LIMIT_LIMIT),
+    /** Window of the global limit, in milliseconds. */
+    RATE_LIMIT_DEFAULT_TTL_MS: z.coerce
+      .number()
+      .int()
+      .positive()
+      .default(DEFAULT_RATE_LIMIT_TTL_MS),
+    /**
+     * Requests per minute of an organization while no plan says otherwise
+     * (`OrganizationRateLimitPolicy`; billing replaces it in T7.07).
+     */
+    RATE_LIMIT_ORG_DEFAULT_RPM: z.coerce
+      .number()
+      .int()
+      .positive()
+      .default(DEFAULT_RATE_LIMIT_ORG_RPM),
     /**
      * Optional namespace before `${APP_SLUG}:` in every Redis key (T3.07):
      * separates environments sharing one Redis and isolates test workers.

@@ -1,18 +1,20 @@
 import { Controller, Get, Header } from "@nestjs/common";
 import { ApiExcludeController } from "@nestjs/swagger";
 import { prometheusContentType } from "@prometheus-io/client";
+import { SkipRateLimit } from "@/shared/infra/http/rate-limit/rate-limit.decorator";
 import { MetricsRegistry } from "./metrics-registry";
 
 /**
  * `GET /metrics`, scraped by Prometheus. Out of the OpenAPI document; in
- * production it stays behind the network/ingress (no auth here).
+ * production it stays behind the network/ingress (no auth here). A scrape is
+ * never rate limited.
  */
 @ApiExcludeController()
+@SkipRateLimit()
 @Controller("metrics")
 export class MetricsController {
   constructor(private readonly metrics: MetricsRegistry) {}
 
-  // TODO(T3.09): `@SkipRateLimit()`: a scrape must never be throttled.
   @Get()
   @Header("Content-Type", prometheusContentType)
   scrape(): Promise<string> {

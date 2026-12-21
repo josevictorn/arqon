@@ -7,6 +7,7 @@ import { PrismaModule } from "@/shared/infra/database/prisma/prisma.module";
 import { UnitOfWorkModule } from "@/shared/infra/database/unit-of-work.module";
 import { HttpErrorsModule } from "@/shared/infra/http/errors/http-errors.module";
 import { HealthModule } from "@/shared/infra/http/health/health.module";
+import { RateLimitModule } from "@/shared/infra/http/rate-limit/rate-limit.module";
 import { ValidationModule } from "@/shared/infra/http/validation/validation.module";
 import { LoggingModule } from "@/shared/infra/observability/logging/logging.module";
 import { MetricsModule } from "@/shared/infra/observability/metrics/metrics.module";
@@ -24,6 +25,7 @@ import { MetricsModule } from "@/shared/infra/observability/metrics/metrics.modu
     ValidationModule,
     MetricsModule,
     HealthModule,
+    RateLimitModule,
   ],
 })
 export class AppModule {}

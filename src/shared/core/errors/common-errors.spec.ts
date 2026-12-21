@@ -7,6 +7,7 @@ import {
   NotAllowedError,
   ResourceNotFoundError,
   RouteNotFoundError,
+  TooManyRequestsError,
   ValidationFailedError,
 } from "./common-errors";
 import { DomainError } from "./domain-error";
@@ -115,6 +116,18 @@ describe("common errors", () => {
       code: "COMMON.LOCK_NOT_ACQUIRED",
       httpStatus: 409,
       i18nKey: "errors.common.lock_not_acquired",
+    });
+  });
+
+  it("TooManyRequestsError is a 429 with retryAfterSeconds in args", () => {
+    const error = new TooManyRequestsError(42);
+
+    expect(error).toBeInstanceOf(DomainError);
+    expect(fieldsOf(error)).toEqual({
+      args: { retryAfterSeconds: 42 },
+      code: "COMMON.TOO_MANY_REQUESTS",
+      httpStatus: 429,
+      i18nKey: "errors.common.too_many_requests",
     });
   });
 });

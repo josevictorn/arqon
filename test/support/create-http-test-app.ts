@@ -11,6 +11,11 @@ import { AppModule } from "../../src/app.module";
 export interface HttpTestAppOptions {
   /** Last say on the module before `compile()`, e.g. `overrideProvider`. */
   readonly configure?: (builder: TestingModuleBuilder) => void;
+  /**
+   * Runs after `configureHttpApp` and before `app.init()`, e.g. to add a
+   * Fastify hook after the production ones.
+   */
+  readonly configureApp?: (app: NestFastifyApplication) => void;
   /** Captures the log lines (e.g. `LogCapture.stream`) instead of stdout. */
   readonly logDestination?: pino.DestinationStream;
 }
@@ -38,6 +43,7 @@ export const createHttpTestApp = async (
     })
   );
   await configureHttpApp(app);
+  options.configureApp?.(app);
   await app.init();
   await app.getHttpAdapter().getInstance().ready();
   return app;

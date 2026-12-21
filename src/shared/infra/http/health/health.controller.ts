@@ -4,6 +4,7 @@ import type { FastifyReply } from "fastify";
 import { createZodDto } from "nestjs-zod";
 import { z } from "zod";
 import { LogContextPort } from "@/shared/application/logging/log-context.port";
+import { SkipRateLimit } from "@/shared/infra/http/rate-limit/rate-limit.decorator";
 import { ReadinessService } from "./readiness.service";
 
 export interface LiveResponse {
@@ -23,6 +24,8 @@ class ReadyResponseDto extends createZodDto(readyResponseSchema) {}
 
 const SERVICE_UNAVAILABLE = 503;
 
+/** Probes are never rate limited: an orchestrator polls them constantly. */
+@SkipRateLimit()
 @Controller("health")
 export class HealthController {
   constructor(
