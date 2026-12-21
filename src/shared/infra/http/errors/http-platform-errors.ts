@@ -13,6 +13,16 @@ export const INTERNAL_ERROR: HttpPlatformError = {
   i18nKey: "errors.common.internal_error",
 };
 
+/**
+ * An external provider is unavailable for now: circuit open, bulkhead full,
+ * timeout or retries exhausted (ADR-0035). The only `5xx` besides
+ * `INTERNAL_ERROR`.
+ */
+export const SERVICE_UNAVAILABLE: HttpPlatformError = {
+  code: "COMMON.SERVICE_UNAVAILABLE",
+  i18nKey: "errors.common.service_unavailable",
+};
+
 /** Fallback for a platform 4xx without a dedicated code. */
 export const BAD_REQUEST: HttpPlatformError = {
   code: "COMMON.BAD_REQUEST",

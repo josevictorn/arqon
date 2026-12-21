@@ -14,6 +14,9 @@ import {
 } from "./problem-details";
 import { resolveHttpError } from "./resolve-http-error";
 
+/** Sent with the `503` of an open circuit (ADR-0035) and with the `429`. */
+export const RETRY_AFTER_HEADER = "Retry-After";
+
 @Catch()
 @Injectable()
 export class GlobalDomainExceptionFilter implements ExceptionFilter {
@@ -51,6 +54,9 @@ export class GlobalDomainExceptionFilter implements ExceptionFilter {
       url: request.url,
     });
 
+    if (error.retryAfterSeconds !== undefined) {
+      reply.header(RETRY_AFTER_HEADER, String(error.retryAfterSeconds));
+    }
     reply
       .status(error.status)
       .header("content-type", PROBLEM_JSON_CONTENT_TYPE)

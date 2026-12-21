@@ -1,6 +1,6 @@
 # ADR-0029: Erros HTTP em Problem Details (RFC 9457) e `Either` → HTTP via `unwrapOrThrow`
 
-- **Status:** Aceito — complementado por [ADR-0033](./0033-probes-de-saude-fora-do-problem-details.md) (probes de saúde `/health/*` respondem `{ status, checks }`, fora do Problem Details)
+- **Status:** Aceito — complementado por [ADR-0033](./0033-probes-de-saude-fora-do-problem-details.md) (probes de saúde `/health/*` respondem `{ status, checks }`, fora do Problem Details) e por [ADR-0035](./0035-integracao-externa-indisponivel-responde-503.md) (integração externa indisponível responde `503 COMMON.SERVICE_UNAVAILABLE`)
 - **Data:** 2026-11-23
 - **Decisores:** José Victor
 - **Tasks relacionadas:** T3.02, T3.03, T3.04, T3.05b, T3.08a, T3.09

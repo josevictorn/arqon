@@ -5,6 +5,7 @@ import { describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 import { ResourceNotFoundError } from "@/shared/core/errors/common-errors";
 import { AlsRequestContext } from "@/shared/infra/context/als-request-context";
+import { IntegrationUnavailableError } from "@/shared/infra/resilience/integration-unavailable.error";
 import { DomainErrorHttpException } from "./domain-error-http.exception";
 import {
   ErrorMessageTranslator,
@@ -200,6 +201,41 @@ describe("GlobalDomainExceptionFilter", () => {
     );
 
     expect(bodyOf(reply).correlationId).toBe(CORRELATION_ID);
+  });
+
+  it("renders an unavailable integration as 503 with Retry-After, never naming it", () => {
+    const { host, reply } = setup({ url: "/payments" });
+
+    filter.catch(
+      new IntegrationUnavailableError({
+        cause: new Error(
+          "Execution prevented because the circuit breaker is open"
+        ),
+        integration: "payment.stripe",
+        reason: "circuit_open",
+        retryAfterSeconds: 30,
+      }),
+      host
+    );
+
+    expect(reply.statusCode).toBe(503);
+    expect(reply.headers["Retry-After"]).toBe("30");
+    expect(bodyOf(reply)).toMatchObject({
+      code: "COMMON.SERVICE_UNAVAILABLE",
+      detail: "errors.common.service_unavailable",
+      status: 503,
+      title: "Service Unavailable",
+    });
+    expect(reply.body).not.toContain("stripe");
+    expect(reply.body).not.toContain("circuit");
+  });
+
+  it("sends no Retry-After when the error has none", () => {
+    const { host, reply } = setup();
+
+    filter.catch(new Error("boom"), host);
+
+    expect(reply.headers["Retry-After"]).toBeUndefined();
   });
 
   it("does not write when the reply was already sent", () => {

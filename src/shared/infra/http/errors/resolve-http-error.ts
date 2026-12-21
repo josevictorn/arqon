@@ -9,11 +9,14 @@ import type {
   DomainErrorCode,
   DomainErrorI18nKey,
 } from "@/shared/core/errors/domain-error";
+import { IntegrationUnavailableError } from "@/shared/infra/resilience/integration-unavailable.error";
+import { TransientIntegrationError } from "@/shared/infra/resilience/transient-integration.error";
 import { DomainErrorHttpException } from "./domain-error-http.exception";
 import {
   type HttpPlatformError,
   INTERNAL_ERROR,
   platformErrorFor,
+  SERVICE_UNAVAILABLE,
 } from "./http-platform-errors";
 import {
   type ValidationErrorItem,
@@ -25,6 +28,8 @@ export interface ResolvedHttpError {
   readonly code: DomainErrorCode;
   readonly errors?: readonly ValidationErrorItem[];
   readonly i18nKey: DomainErrorI18nKey;
+  /** Seconds for the `Retry-After` header, when known. */
+  readonly retryAfterSeconds?: number;
   readonly status: number;
 }
 
@@ -73,6 +78,19 @@ export const resolveHttpError = (exception: unknown): ResolvedHttpError => {
       i18nKey,
       status: httpStatus,
     };
+  }
+
+  if (exception instanceof IntegrationUnavailableError) {
+    const unavailable = fromPlatform(
+      HttpStatus.SERVICE_UNAVAILABLE,
+      SERVICE_UNAVAILABLE
+    );
+    return exception.retryAfterSeconds === undefined
+      ? unavailable
+      : { ...unavailable, retryAfterSeconds: exception.retryAfterSeconds };
+  }
+  if (exception instanceof TransientIntegrationError) {
+    return fromPlatform(HttpStatus.SERVICE_UNAVAILABLE, SERVICE_UNAVAILABLE);
   }
 
   const status = statusCodeOf(exception);

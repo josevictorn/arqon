@@ -38,12 +38,13 @@ Este é o **lugar único** para entender *por que* o boilerplate é como é. Lei
 | [0026](./0026-domain-error-nao-estende-error.md) | `DomainError` não estende `Error` (valor puro devolvido em `Left`, nunca lançado) | ✅ Aceito | — | 2026-11-03 |
 | [0027](./0027-uuidv7-com-biblioteca-uuid.md) | Gerar UUIDv7 com a biblioteca `uuid` (monotônica), importada só por `UniqueEntityID` | ✅ Aceito | — | 2026-11-03 |
 | [0028](./0028-verify-com-gate-de-cobertura.md) | `pnpm verify` roda `test:cov` com gate 100% de cobertura em `src/shared/core/**` | ✅ Aceito | — | 2026-11-03 |
-| [0029](./0029-formato-do-erro-http-e-either-para-http.md) | Erros HTTP em Problem Details (RFC 9457) e `Either` → HTTP via `unwrapOrThrow` | ✅ Aceito (complementado por 0033) | — | 2026-11-23 |
+| [0029](./0029-formato-do-erro-http-e-either-para-http.md) | Erros HTTP em Problem Details (RFC 9457) e `Either` → HTTP via `unwrapOrThrow` | ✅ Aceito (complementado por 0033 e 0035) | — | 2026-11-23 |
 | [0030](./0030-contrato-do-unit-of-work.md) | Contrato do `UnitOfWork`: obrigatório em todo Command que altera agregado, rollback em `Left`, locking otimista → `ConcurrencyError`, `addIntegrationEvent(contract, …)` e `execute` aninhado sem savepoint | ✅ Aceito | — | 2026-11-28 |
 | [0031](./0031-papel-de-runtime-postgres-sem-bypassrls.md) | Separar papel de migrations (owner) do papel de runtime do PostgreSQL, sem `SUPERUSER`/`BYPASSRLS` | ✅ Aceito | — | 2026-11-28 |
 | [0032](./0032-portas-de-logging-em-shared-application.md) | Portas de logging (`LoggerPort` / `LogContextPort`) em `src/shared/application`, não em `src/shared/core` | ✅ Aceito | — | 2026-11-28 |
 | [0033](./0033-probes-de-saude-fora-do-problem-details.md) | Probes de saúde (`/health/*`) respondem no formato de probe (`{ status, checks }`), fora do Problem Details | ✅ Aceito | — | 2026-12-19 |
 | [0034](./0034-transporte-de-logs-stdout-e-otlp-opcional.md) | Transporte de logs: stdout sempre + envio OTLP opcional (`OTEL_LOGS_EXPORTER`) da linha já serializada, pelo mesmo `NodeSDK` | ✅ Aceito | — | 2026-12-21 |
+| [0035](./0035-integracao-externa-indisponivel-responde-503.md) | Integração externa indisponível (circuito aberto, bulkhead, timeout, retries esgotados) responde `503 COMMON.SERVICE_UNAVAILABLE` com `Retry-After` | ✅ Aceito | — | 2026-12-21 |
 
 Legenda: ✅ Aceito · ⏳ Proposto · ❌ Rejeitado · ♻️ Substituído
 

@@ -11,6 +11,7 @@ import { RateLimitModule } from "@/shared/infra/http/rate-limit/rate-limit.modul
 import { ValidationModule } from "@/shared/infra/http/validation/validation.module";
 import { LoggingModule } from "@/shared/infra/observability/logging/logging.module";
 import { MetricsModule } from "@/shared/infra/observability/metrics/metrics.module";
+import { ResilienceModule } from "@/shared/infra/resilience/resilience.module";
 
 @Module({
   imports: [
@@ -26,6 +27,7 @@ import { MetricsModule } from "@/shared/infra/observability/metrics/metrics.modu
     MetricsModule,
     HealthModule,
     RateLimitModule,
+    ResilienceModule,
   ],
 })
 export class AppModule {}

@@ -55,6 +55,7 @@
     "@prisma/instrumentation": "7.10.1",
     "@prometheus-io/client": "0.16.1",
     "@scalar/nestjs-api-reference": "1.2.43",
+    "cockatiel": "4.0.0",
     "fastify": "5.12.7",
     "ioredis": "6.1.0",
     "mongodb": "7.9.1",
