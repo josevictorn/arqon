@@ -36,6 +36,31 @@
         }
       },
       {
+        "name": "service",
+        "label": "log service",
+        "description": "Loki service_name (OTLP service.name, ADR-0034). Apart from job, which comes from Prometheus target_info and does not list the API while its metrics are not in Prometheus.",
+        "type": "query",
+        "datasource": {
+          "type": "loki",
+          "uid": "loki"
+        },
+        "refresh": 2,
+        "definition": "label_values(service_name)",
+        "query": {
+          "label": "service_name",
+          "refId": "LokiVariableQueryEditor-VariableQuery",
+          "stream": "",
+          "type": 1
+        },
+        "includeAll": true,
+        "multi": true,
+        "allValue": ".+",
+        "current": {
+          "text": ["All"],
+          "value": ["$__all"]
+        }
+      },
+      {
         "name": "event",
         "label": "event",
         "type": "custom",
@@ -516,7 +541,7 @@
             "type": "loki",
             "uid": "loki"
           },
-          "expr": "sum by (event) (count_over_time({service_name=~\"$job\"} | json | event=~\".+\" [$__auto]))",
+          "expr": "sum by (event) (count_over_time({service_name=~\"$service\"} | json | event=~\".+\" [$__auto]))",
           "legendFormat": "{{event}}"
         }
       ],
@@ -561,7 +586,7 @@
             "type": "loki",
             "uid": "loki"
           },
-          "expr": "sum by (level) (count_over_time({service_name=~\"$job\"} | json | level=~\"warn|error|fatal|40|50|60\" [$__auto]))",
+          "expr": "sum by (level) (count_over_time({service_name=~\"$service\"} | json | level=~\"warn|error|fatal|40|50|60\" [$__auto]))",
           "legendFormat": "{{level}}"
         }
       ],
@@ -593,7 +618,7 @@
             "type": "loki",
             "uid": "loki"
           },
-          "expr": "{service_name=~\"$job\"} | json | event=~\"$event\""
+          "expr": "{service_name=~\"$service\"} | json | event=~\"$event\""
         }
       ],
       "id": 13,

@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { createPinoLogger } from "./pino-options";
 import {
   type ClosableApp,
+  flushLogger,
   LIFECYCLE_EVENTS,
   logBootstrapCompleted,
   logBootstrapFailed,
@@ -28,6 +29,21 @@ const setup = () => {
 };
 
 const settle = () => new Promise((resolve) => setImmediate(resolve));
+
+const ENV = {
+  LOG_LEVEL: "info",
+  NODE_ENV: "test",
+  OTEL_SERVICE_NAME: "svc",
+} as const;
+
+/** A logger whose destination can flush (like `pino-pretty`'s worker). */
+const flushableLogger = (
+  flush: (callback: () => void) => void,
+  write: (line: string) => void = () => undefined
+) => {
+  const destination = { flush, write };
+  return createPinoLogger(ENV, destination);
+};
 
 describe("process lifecycle logs", () => {
   it("logs app.bootstrap.completed with port and NODE_ENV", () => {
@@ -93,6 +109,44 @@ describe("process lifecycle logs", () => {
     expect(target.kill).toHaveBeenCalledWith(4242, "SIGTERM");
   });
 
+  it("flushes the logger before re-raising the signal (pino-pretty worker)", async () => {
+    const order: string[] = [];
+    const logger = flushableLogger(
+      (callback) => {
+        setImmediate(() => {
+          order.push("flushed");
+          callback();
+        });
+      },
+      (line) => {
+        order.push(String(JSON.parse(line).event));
+      }
+    );
+    const listeners = new Map<ShutdownSignal, () => void>();
+    const target = {
+      kill: vi.fn(() => order.push("kill")),
+      once: vi.fn((signal: ShutdownSignal, listener: () => void) => {
+        listeners.set(signal, listener);
+      }),
+      pid: 4242,
+    } satisfies SignalTarget;
+
+    registerGracefulShutdown(
+      { close: () => Promise.resolve() },
+      logger,
+      target
+    );
+    listeners.get("SIGTERM")?.();
+    await vi.waitFor(() => expect(target.kill).toHaveBeenCalledOnce());
+
+    expect(order).toEqual([
+      LIFECYCLE_EVENTS.shutdownInitiated,
+      LIFECYCLE_EVENTS.shutdownCompleted,
+      "flushed",
+      "kill",
+    ]);
+  });
+
   it("logs a failed close as error and sets exit code 1", async () => {
     const { lines, listeners, logger, target } = setup();
     const setExitCode = vi.fn();
@@ -113,5 +167,25 @@ describe("process lifecycle logs", () => {
     });
     expect(setExitCode).toHaveBeenCalledWith(1);
     expect(target.kill).not.toHaveBeenCalled();
+  });
+});
+
+describe("flushLogger", () => {
+  const FLUSH_TIMEOUT_MS = 20;
+
+  it("resolves once the destination is flushed", async () => {
+    const flush = vi.fn((callback: () => void) => callback());
+    const logger = flushableLogger(flush);
+
+    await expect(flushLogger(logger)).resolves.toBeUndefined();
+    expect(flush).toHaveBeenCalledOnce();
+  });
+
+  it("stops waiting after the timeout when the flush never calls back", async () => {
+    const logger = flushableLogger(() => undefined);
+
+    await expect(
+      flushLogger(logger, FLUSH_TIMEOUT_MS)
+    ).resolves.toBeUndefined();
   });
 });

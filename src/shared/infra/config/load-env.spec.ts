@@ -128,6 +128,7 @@ describe("parseEnv", () => {
       MONGODB_URI: "mongodb://localhost:27017/acme?replicaSet=rs0",
       NODE_ENV: "production",
       OTEL_EXPORTER_OTLP_ENDPOINT: "http://localhost:4318",
+      OTEL_LOGS_EXPORTER: "none",
       OTEL_SDK_DISABLED: false,
       OTEL_SERVICE_NAME: "acme-cloud-api",
       PORT: 3000,
@@ -185,6 +186,45 @@ describe("parseEnv", () => {
     const result = parseEnv({ ...VALID, NODE_ENV: nodeEnv });
 
     expect(result.isRight() && result.value.LOG_LEVEL).toBe(level);
+  });
+
+  it.each([
+    ["development", "otlp"],
+    ["test", "none"],
+    ["production", "none"],
+  ])(
+    "defaults OTEL_LOGS_EXPORTER by NODE_ENV=%s to %s (ADR-0034)",
+    (nodeEnv, exporter) => {
+      const result = parseEnv({ ...VALID, NODE_ENV: nodeEnv });
+
+      expect(result.isRight() && result.value.OTEL_LOGS_EXPORTER).toBe(
+        exporter
+      );
+    }
+  );
+
+  it.each([
+    ["otlp", "production"],
+    ["none", "development"],
+  ])(
+    "parses OTEL_LOGS_EXPORTER=%s over the NODE_ENV=%s default",
+    (exporter, nodeEnv) => {
+      const result = parseEnv({
+        ...VALID,
+        NODE_ENV: nodeEnv,
+        OTEL_LOGS_EXPORTER: exporter,
+      });
+
+      expect(result.isRight() && result.value.OTEL_LOGS_EXPORTER).toBe(
+        exporter
+      );
+    }
+  );
+
+  it("rejects an OTEL_LOGS_EXPORTER the app does not support", () => {
+    expect(issuesOf({ ...VALID, OTEL_LOGS_EXPORTER: "console" })).toEqual([
+      expect.objectContaining({ key: "OTEL_LOGS_EXPORTER" }),
+    ]);
   });
 
   it.each([

@@ -14,16 +14,25 @@ import {
   it,
   vi,
 } from "vitest";
+import { MAX_LOG_STRING_LENGTH } from "@/shared/infra/observability/logging/sanitize-log-attributes";
 import { createHttpTestApp } from "@/test/support/create-http-test-app";
 import {
   FIXTURES_PREFIX,
   HttpFixturesModule,
 } from "@/test/support/http-fixtures.module";
 import { LogCapture, type LogLine } from "@/test/support/log-capture";
-import { finishedSpans, spanExporter } from "@/test/support/tracing-test-sdk";
+import {
+  finishedLogRecords,
+  finishedSpans,
+  logRecordExporter,
+  spanExporter,
+} from "@/test/support/tracing-test-sdk";
 
 const STORES_ROUTE = `/${FIXTURES_PREFIX}/tracing/stores`;
 const NOT_FOUND_ROUTE = `/${FIXTURES_PREFIX}/users/missing`;
+const ITEMS_ROUTE = `/${FIXTURES_PREFIX}/items/0190a6b2-3c4d-7e8f-9a0b-1c2d3e4f5a6b`;
+const SECRET_PASSWORD = "hunter2-t308d-e2e";
+const SECRET_TOKEN = "Bearer t308d-e2e-secret-token";
 
 const SCOPES = {
   ioredis: "@opentelemetry/instrumentation-ioredis",
@@ -75,7 +84,13 @@ const descendsFrom = (
   return false;
 };
 
-describe("OpenTelemetry tracing (T3.08b)", () => {
+/** The raw stdout text of the canonical line (what `OtlpLogStream` must ship). */
+const rawCanonicalLine = (capture: LogCapture): string | undefined =>
+  capture.raw
+    .split("\n")
+    .find((raw) => raw.includes('"event":"http.request.completed"'));
+
+describe("OpenTelemetry tracing (T3.08b) and OTLP logs (T3.08d)", () => {
   const capture = new LogCapture();
   let app: NestFastifyApplication;
   let baseUrl = "";
@@ -96,6 +111,9 @@ describe("OpenTelemetry tracing (T3.08b)", () => {
   beforeAll(async () => {
     vi.stubEnv("LOG_LEVEL", "info");
     vi.stubEnv("LOG_READ_SAMPLE_RATE", "1");
+    // ADR-0034: the root logger adds its `OtlpLogStream` (in-memory SDK).
+    vi.stubEnv("OTEL_SDK_DISABLED", "false");
+    vi.stubEnv("OTEL_LOGS_EXPORTER", "otlp");
     app = await createHttpTestApp([HttpFixturesModule], {
       logDestination: capture.stream,
     });
@@ -111,6 +129,7 @@ describe("OpenTelemetry tracing (T3.08b)", () => {
   beforeEach(() => {
     capture.clear();
     spanExporter.reset();
+    logRecordExporter.reset();
   });
 
   it("traces one request as HTTP root → Prisma, MongoDB and ioredis spans of the same trace", async () => {
@@ -153,5 +172,52 @@ describe("OpenTelemetry tracing (T3.08b)", () => {
     expect(response.status).toBe(404);
     expect(body).toMatchObject({ code: "COMMON.RESOURCE_NOT_FOUND", traceId });
     expect(line).toMatchObject({ statusCode: 404, traceId });
+  });
+
+  it("ships the canonical line via OTLP with the trace of the request's HTTP root span", async () => {
+    const { line, root, spans, traceId } = await request(STORES_ROUTE);
+    const raw = rawCanonicalLine(capture);
+    const record = await waitFor(() =>
+      finishedLogRecords().find((item) => item.body === raw)
+    );
+
+    expect(record.spanContext?.traceId).toBe(traceId);
+    expect(record.spanContext?.traceId).toBe(root.spanContext().traceId);
+    expect(record.spanContext?.spanId).toBe(line.spanId);
+    const span = spans.find(
+      (item) => item.spanContext().spanId === record.spanContext?.spanId
+    );
+    expect(span).toBeDefined();
+    expect(
+      descendsFrom(span as ReadableSpan, root.spanContext().spanId, spans)
+    ).toBe(true);
+    expect(record).toMatchObject({ severityText: "info" });
+  });
+
+  it("ships the very stdout line: redacted, truncated, without the body or headers", async () => {
+    const response = await fetch(`${baseUrl}${ITEMS_ROUTE}`, {
+      body: JSON.stringify({
+        note: "n".repeat(2000),
+        password: SECRET_PASSWORD,
+      }),
+      headers: {
+        authorization: SECRET_TOKEN,
+        "content-type": "application/json",
+      },
+      method: "POST",
+    });
+    expect(response.status).toBe(201);
+    const raw = await waitFor(() => rawCanonicalLine(capture));
+    const record = await waitFor(() =>
+      finishedLogRecords().find((item) => item.body === raw)
+    );
+
+    const shipped = JSON.parse(String(record.body)) as LogLine;
+    expect(shipped.note).toBe("n".repeat(MAX_LOG_STRING_LENGTH));
+    for (const item of finishedLogRecords()) {
+      const body = String(item.body);
+      expect(body).not.toContain(SECRET_PASSWORD);
+      expect(body).not.toContain("t308d-e2e-secret-token");
+    }
   });
 });
