@@ -6,12 +6,12 @@ import { MongoReadModule } from "@/shared/infra/database/mongodb/mongo-read.modu
 import { PrismaModule } from "@/shared/infra/database/prisma/prisma.module";
 import { UnitOfWorkModule } from "@/shared/infra/database/unit-of-work.module";
 import { HttpErrorsModule } from "@/shared/infra/http/errors/http-errors.module";
-import { HealthController } from "@/shared/infra/http/health/health.controller";
+import { HealthModule } from "@/shared/infra/http/health/health.module";
 import { ValidationModule } from "@/shared/infra/http/validation/validation.module";
 import { LoggingModule } from "@/shared/infra/observability/logging/logging.module";
+import { MetricsModule } from "@/shared/infra/observability/metrics/metrics.module";
 
 @Module({
-  controllers: [HealthController],
   imports: [
     EnvModule,
     RequestContextModule,
@@ -22,6 +22,8 @@ import { LoggingModule } from "@/shared/infra/observability/logging/logging.modu
     RedisModule,
     HttpErrorsModule,
     ValidationModule,
+    MetricsModule,
+    HealthModule,
   ],
 })
 export class AppModule {}

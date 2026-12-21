@@ -1,6 +1,6 @@
 import type { ModuleMetadata } from "@nestjs/common";
 import type { NestFastifyApplication } from "@nestjs/platform-fastify";
-import { Test } from "@nestjs/testing";
+import { Test, type TestingModuleBuilder } from "@nestjs/testing";
 import type pino from "pino";
 import { EnvService } from "@/shared/infra/config/env.service";
 import { configureHttpApp } from "@/shared/infra/http/bootstrap/configure-http-app";
@@ -9,6 +9,8 @@ import { LOG_DESTINATION } from "@/shared/infra/observability/logging/root-logge
 import { AppModule } from "../../src/app.module";
 
 export interface HttpTestAppOptions {
+  /** Last say on the module before `compile()`, e.g. `overrideProvider`. */
+  readonly configure?: (builder: TestingModuleBuilder) => void;
   /** Captures the log lines (e.g. `LogCapture.stream`) instead of stdout. */
   readonly logDestination?: pino.DestinationStream;
 }
@@ -28,6 +30,7 @@ export const createHttpTestApp = async (
   if (options.logDestination !== undefined) {
     builder.overrideProvider(LOG_DESTINATION).useValue(options.logDestination);
   }
+  options.configure?.(builder);
   const moduleRef = await builder.compile();
   const app = moduleRef.createNestApplication<NestFastifyApplication>(
     createFastifyAdapter({

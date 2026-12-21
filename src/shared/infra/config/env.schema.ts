@@ -23,6 +23,7 @@ const DEFAULT_LOG_LEVEL: Readonly<Record<NodeEnv, LogLevel>> = {
 const DEFAULT_PORT = 3000;
 const MAX_PORT = 65_535;
 const DEFAULT_LOG_SLOW_THRESHOLD_MS = 500;
+const DEFAULT_HEALTH_CHECK_TIMEOUT_MS = 1000;
 
 /** Kebab-case project slug (ADR-0012), e.g. `acme-cloud`. */
 const SLUG_PATTERN = /^[a-z][a-z0-9-]*$/u;
@@ -56,6 +57,12 @@ export const envSchema = z
     APP_SLUG: z.string().regex(SLUG_PATTERN),
     CORS_ORIGINS: commaSeparated(z.url({ protocol: HTTP_PROTOCOL })),
     DATABASE_URL: z.url({ protocol: POSTGRES_PROTOCOL }),
+    /** Timeout of each `/health/ready` check (T3.08c); a slower one is `down`. */
+    HEALTH_CHECK_TIMEOUT_MS: z.coerce
+      .number()
+      .int()
+      .positive()
+      .default(DEFAULT_HEALTH_CHECK_TIMEOUT_MS),
     LOG_LEVEL: z.enum(LOG_LEVELS).optional(),
     LOG_READ_SAMPLE_RATE: z.coerce.number().min(0).max(1).default(1),
     LOG_SLOW_THRESHOLD_MS: z.coerce
