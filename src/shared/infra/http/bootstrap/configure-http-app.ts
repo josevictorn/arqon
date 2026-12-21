@@ -9,6 +9,10 @@ import { setupApiDocs } from "@/shared/infra/http/openapi/setup-api-docs";
 import { registerCanonicalHttpLogHook } from "@/shared/infra/observability/logging/canonical-http-log";
 import { NestPinoLogger } from "@/shared/infra/observability/logging/nest-pino-logger";
 import { ROOT_LOGGER } from "@/shared/infra/observability/logging/root-logger";
+import {
+  HttpServerMetrics,
+  registerHttpMetricsHook,
+} from "@/shared/infra/observability/metrics/http-server-metrics";
 
 /** Request headers a browser client may send cross-origin. */
 export const CORS_ALLOWED_HEADERS = [
@@ -28,7 +32,8 @@ export const CORS_EXPOSED_HEADERS = [CORRELATION_ID_HEADER] as const;
  * production setup. Call it before `app.init()` / `app.listen()`.
  * Helmet keeps its default CSP; only `/docs` (Scalar) relaxes it, per route.
  * Every request runs inside a `RequestContext` (T3.05b) and ends with one
- * canonical log line (T3.08a); Nest's own logs go through Pino.
+ * canonical log line (T3.08a) and one latency observation (T3.08c); Nest's
+ * own logs go through Pino.
  */
 export const configureHttpApp = async (
   app: NestFastifyApplication
@@ -47,6 +52,7 @@ export const configureHttpApp = async (
       slowThresholdMs: env.get("LOG_SLOW_THRESHOLD_MS"),
     }
   );
+  registerHttpMetricsHook(fastify, app.get(HttpServerMetrics));
   await app.register(helmet);
   app.enableCors({
     allowedHeaders: [...CORS_ALLOWED_HEADERS],

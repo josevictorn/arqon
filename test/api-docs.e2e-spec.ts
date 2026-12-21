@@ -179,6 +179,21 @@ describe("API docs (T3.04)", () => {
     });
     expect(paths["/health/live"]).not.toHaveProperty("get.responses.400");
   });
+
+  it("documents the 503 of /health/ready with its own shape and leaves /metrics out (T3.08c)", async () => {
+    const { paths } = await openApi();
+    const READY_REF = { $ref: "#/components/schemas/ReadyResponseDto" };
+
+    expect(paths).not.toHaveProperty("/metrics");
+    expect(paths["/health/ready"]).toMatchObject({
+      get: {
+        responses: {
+          200: { content: { "application/json": { schema: READY_REF } } },
+          503: { content: { "application/json": { schema: READY_REF } } },
+        },
+      },
+    });
+  });
 });
 
 describe("API docs disabled (API_DOCS_ENABLED=false)", () => {

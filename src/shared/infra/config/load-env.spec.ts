@@ -48,6 +48,7 @@ describe("parseEnv", () => {
 
     expect(result.isRight()).toBe(true);
     expect(result.value).toMatchObject({
+      HEALTH_CHECK_TIMEOUT_MS: 1000,
       LOG_LEVEL: "info",
       LOG_READ_SAMPLE_RATE: 1,
       LOG_SLOW_THRESHOLD_MS: 500,
@@ -67,6 +68,8 @@ describe("parseEnv", () => {
     ["REDIS_KEY_NAMESPACE", "Upper:"],
     ["LOG_READ_SAMPLE_RATE", "2"],
     ["LOG_SLOW_THRESHOLD_MS", "-5"],
+    ["HEALTH_CHECK_TIMEOUT_MS", "-1"],
+    ["HEALTH_CHECK_TIMEOUT_MS", "1.5"],
     ["LOG_LEVEL", "verbose"],
     ["NODE_ENV", "staging"],
     ["CORS_ORIGINS", "http://ok.test,ftp://nope.test"],
@@ -117,6 +120,7 @@ describe("parseEnv", () => {
       APP_SLUG: "acme-cloud",
       CORS_ORIGINS: ["http://localhost:5173"],
       DATABASE_URL: "postgresql://user:pass@localhost:5432/acme",
+      HEALTH_CHECK_TIMEOUT_MS: 1000,
       LOG_LEVEL: "info",
       LOG_READ_SAMPLE_RATE: 1,
       LOG_SLOW_THRESHOLD_MS: 500,
