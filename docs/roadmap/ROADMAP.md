@@ -90,7 +90,7 @@ flowchart LR
 | [T3.08d](./tasks/T3.08d-otlp-logs-loki.md) | Logs via OTLP para o Loki (`otel-lgtm`) + correlação Log ↔ Trace no Grafana | T3.08a, T3.08b | 0006, 0013, [0034](../decisions/0034-transporte-de-logs-stdout-e-otlp-opcional.md) | ✅ |
 | [T3.09](./tasks/T3.09-distributed-rate-limiting.md) | Rate limiting distribuído (Redis) por IP / usuário / organização (`OrganizationRateLimitPolicy`) | T3.07, T3.03 | 0013, 0016, 0018 | ✅ |
 | [T3.10](./tasks/T3.10-resilience-module.md) | `ResilienceModule` + `ResilienceRegistry` (`cockatiel`) + `@Resilient` + métricas/logs de breaker + `503` | T3.08a, T3.08c | 0005, 0013, [0035](../decisions/0035-integracao-externa-indisponivel-responde-503.md) | ✅ |
-| [T3.11](./tasks/T3.11-test-infrastructure.md) | Infra de testes: e2e isolado por arquivo, `createTestApp`, fakes (`FakeUnitOfWork`, cache, lock) com testes de contrato e base de factories | T3.05c, T3.06, T3.07 | 0009, 0011, 0025 | 📝 |
+| [T3.11](./tasks/T3.11-test-infrastructure.md) | Infra de testes: e2e isolado por arquivo, `createTestApp`, fakes (`FakeUnitOfWork`, cache, lock) com testes de contrato e base de factories | T3.05c, T3.06, T3.07 | 0009, 0011, 0025 | 👀 |
 
 ## F4 — Mensageria, Outbox e BaseProjector
 

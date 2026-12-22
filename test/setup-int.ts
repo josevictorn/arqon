@@ -1,9 +1,7 @@
 import "reflect-metadata";
-import { afterAll, beforeAll } from "vitest";
 import { loadEnvFile } from "@/shared/infra/config/load-env";
-import { isolateMongoDatabase } from "@/test/support/mongo";
-import { isolatePostgresSchema } from "@/test/support/postgres";
-import { isolateRedisNamespace } from "@/test/support/redis";
+import { seedFakerPerTest } from "@/test/support/faker-seed";
+import { isolateTestFile } from "@/test/support/isolate-test-file";
 
 // T3.01: test defaults first, so they win over the files below
 // (`loadEnvFile` never overwrites a variable that is already set).
@@ -17,26 +15,9 @@ process.env.OTEL_SDK_DISABLED ??= "true";
 loadEnvFile(".env");
 loadEnvFile(".env.example");
 
-// T3.05a: every test file gets its own migrated PostgreSQL schema, and
-// `DATABASE_URL` (runtime role) points at it. Runs before the file's own
-// `beforeAll` and is dropped after its `afterAll` (hooks run as a stack), so
-// read `DATABASE_URL` inside hooks, never at module top level.
-// T3.06: same for MongoDB, a database `test_<worker>_<uuid>` per file
-// (`MONGODB_URI`), dropped at the end.
-// T3.07: same for Redis, a key namespace `test:<worker>:<uuid>:` per file
-// (`REDIS_KEY_NAMESPACE`), cleaned by `SCAN` + `UNLINK` at the end.
-let dropPostgresSchema: (() => Promise<void>) | undefined;
-let dropMongoDatabase: (() => Promise<void>) | undefined;
-let dropRedisNamespace: (() => Promise<void>) | undefined;
-beforeAll(async () => {
-  dropMongoDatabase = isolateMongoDatabase();
-  dropRedisNamespace = isolateRedisNamespace();
-  dropPostgresSchema = await isolatePostgresSchema();
-}, 60_000);
-afterAll(async () => {
-  await Promise.all([
-    dropPostgresSchema?.(),
-    dropMongoDatabase?.(),
-    dropRedisNamespace?.(),
-  ]);
-});
+// T3.05a, T3.06, T3.07: a PostgreSQL schema, a MongoDB database and a Redis
+// namespace per file (`test/support/isolate-test-file.ts`).
+isolateTestFile();
+
+// T3.11: `@faker-js/faker` seeded from the test name (deterministic data).
+seedFakerPerTest();

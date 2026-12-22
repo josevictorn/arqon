@@ -1,10 +1,10 @@
 import { randomUUID } from "node:crypto";
-import { MongoClient } from "mongodb";
+import type { MongoClient } from "mongodb";
 
 /**
- * Per-file MongoDB isolation for integration tests (T3.06).
+ * Per-file MongoDB isolation for `int` and `e2e` tests (T3.06, T3.11).
  *
- * Each `*.int-spec.ts` gets its own database `test_<worker>_<uuid>`:
+ * Each test file gets its own database `test_<worker>_<uuid>`:
  * `MONGODB_URI` points at it while the file runs and it is dropped
  * (`dropDatabase`) at the end. MongoDB creates the database on first write,
  * so there is nothing to create upfront.
@@ -45,7 +45,11 @@ export const withMongoDatabase = (uri: string, database: string): string => {
 export const withMongoClient = async <T>(
   fn: (client: MongoClient) => Promise<T>
 ): Promise<T> => {
-  const client = new MongoClient(requiredUri());
+  // Loaded on use, never at import: `test/setup-e2e.ts` imports this file
+  // before `test/tracing.e2e-spec.ts` registers its SDK, and the MongoDB
+  // instrumentation only patches a driver loaded after it (T3.11).
+  const { MongoClient: Client } = await import("mongodb");
+  const client = new Client(requiredUri());
   try {
     return await fn(client);
   } finally {
@@ -69,11 +73,11 @@ export const createTestMongoDatabase = (): TestMongoDatabase => {
 
 let current: TestMongoDatabase | undefined;
 
-/** Database of the running test file (set by `test/setup-int.ts`). */
+/** Database of the running test file (set by `test/setup-{int,e2e}.ts`). */
 export const getTestMongoDatabase = (): TestMongoDatabase => {
   if (!current) {
     throw new Error(
-      "No test database: getTestMongoDatabase() only works in the `int` project."
+      "No test database: getTestMongoDatabase() only works in the `int` and `e2e` projects."
     );
   }
   return current;

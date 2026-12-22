@@ -9,6 +9,7 @@ import {
 import {
   DomainEventDispatchLimitError,
   type IntegrationEventInput,
+  MAX_DISPATCH_ROUNDS,
   UnitOfWork,
   UnitOfWorkNotActiveError,
   UnitOfWorkRollbackOnlyError,
@@ -23,9 +24,6 @@ import { OptimisticLockException } from "../optimistic-lock.exception";
 import { buildOutboxEvent } from "./build-outbox-event";
 import type { Prisma } from "./generated/client";
 import { PrismaService } from "./prisma.service";
-
-/** Re-dispatch rounds before a handler cycle is reported (ADR-0025, item 3). */
-export const MAX_DISPATCH_ROUNDS = 10;
 
 /** Channel listened to by the `OutboxRelayWorker` (ADR-0007). */
 const OUTBOX_CHANNEL = "outbox_new_event";

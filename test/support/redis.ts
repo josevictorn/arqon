@@ -3,9 +3,9 @@ import { Redis } from "ioredis";
 import { prefixMatchPattern } from "@/shared/infra/cache/redis-key-utils";
 
 /**
- * Per-file Redis isolation for integration tests (T3.07).
+ * Per-file Redis isolation for `int` and `e2e` tests (T3.07, T3.11).
  *
- * Each `*.int-spec.ts` gets its own key namespace `test:<worker>:<uuid>:`:
+ * Each test file gets its own key namespace `test:<worker>:<uuid>:`:
  * `REDIS_KEY_NAMESPACE` points at it while the file runs, so every physical
  * key is `test:<worker>:<uuid>:${APP_SLUG}:…`, and the namespace is cleaned
  * by `SCAN` + `UNLINK` at the end. Never `FLUSHALL` / `FLUSHDB`: the Redis
@@ -82,11 +82,11 @@ export const createTestRedisNamespace = (): string =>
 
 let current: string | undefined;
 
-/** Key namespace of the running test file (set by `test/setup-int.ts`). */
+/** Key namespace of the running test file (set by `test/setup-{int,e2e}.ts`). */
 export const getTestRedisNamespace = (): string => {
   if (!current) {
     throw new Error(
-      "No test namespace: getTestRedisNamespace() only works in the `int` project."
+      "No test namespace: getTestRedisNamespace() only works in the `int` and `e2e` projects."
     );
   }
   return current;

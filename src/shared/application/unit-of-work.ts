@@ -5,6 +5,9 @@ import type { ConcurrencyError } from "@/shared/core/errors/common-errors";
 import type { EventName } from "@/shared/core/events/event-name";
 import type { Either } from "@/shared/core/logic/either";
 
+/** Re-dispatch rounds before a handler cycle is reported (ADR-0025, item 3). */
+export const MAX_DISPATCH_ROUNDS = 10;
+
 /**
  * What a Command informs when it emits an Integration Event (ADR-0030, 4A).
  * `eventName` and `schemaVersion` come from the contract; the rest of the
