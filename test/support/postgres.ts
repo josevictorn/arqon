@@ -5,9 +5,9 @@ import { promisify } from "node:util";
 import pg from "pg";
 
 /**
- * Per-file PostgreSQL isolation for integration tests (T3.05a).
+ * Per-file PostgreSQL isolation for `int` and `e2e` tests (T3.05a, T3.11).
  *
- * Each `*.int-spec.ts` gets its own schema `test_<worker>_<uuid>`: created and
+ * Each test file gets its own schema `test_<worker>_<uuid>`: created and
  * migrated (`prisma migrate deploy`) as the owner (`DATABASE_MIGRATION_URL`),
  * used by the code under test as the runtime role (`DATABASE_URL`, ADR-0031)
  * and dropped at the end of the file.
@@ -114,11 +114,11 @@ export const createTestSchema = async (): Promise<TestSchema> => {
 
 let current: TestSchema | undefined;
 
-/** Schema of the running test file (set by `test/setup-int.ts`). */
+/** Schema of the running test file (set by `test/setup-{int,e2e}.ts`). */
 export const getTestSchema = (): TestSchema => {
   if (!current) {
     throw new Error(
-      "No test schema: getTestSchema() only works in the `int` project."
+      "No test schema: getTestSchema() only works in the `int` and `e2e` projects."
     );
   }
   return current;

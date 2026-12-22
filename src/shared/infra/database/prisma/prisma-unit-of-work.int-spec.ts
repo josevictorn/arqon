@@ -10,62 +10,32 @@ import {
   expect,
   it,
 } from "vitest";
-import { z } from "zod";
+import type { RequestContext } from "@/shared/application/context/request-context.port";
 import {
-  type RequestContext,
-  RequestContextNotActiveError,
-} from "@/shared/application/context/request-context.port";
-import {
-  DomainEventDispatchLimitError,
-  InvalidIntegrationEventError,
   UnitOfWork,
-  UnitOfWorkNotActiveError,
   UnitOfWorkRollbackOnlyError,
 } from "@/shared/application/unit-of-work";
-import { defineIntegrationEventContract } from "@/shared/contracts/events/define-integration-event-contract";
-import { AggregateRoot } from "@/shared/core/domain/aggregate-root";
 import { UniqueEntityID } from "@/shared/core/domain/unique-entity-id";
-import { ConcurrencyError } from "@/shared/core/errors/common-errors";
-import { BaseDomainEvent } from "@/shared/core/events/domain-event";
 import { DomainEventDispatcher } from "@/shared/core/events/domain-event-dispatcher";
+import type { IntegrationEventEnvelope } from "@/shared/core/events/integration-event";
 import { left, right } from "@/shared/core/logic/either";
 import { EnvModule } from "@/shared/infra/config/env.module";
 import { AlsRequestContext } from "@/shared/infra/context/als-request-context";
 import { RequestContextModule } from "@/shared/infra/context/request-context.module";
+import {
+  describeUnitOfWorkContract,
+  PROBE_CHANGED,
+  ProbeChanged,
+  probeCreated,
+} from "@/test/contracts/unit-of-work.contract";
 import { getTestSchema, withOwnerClient } from "@/test/support/postgres";
-import { OptimisticLockException } from "../optimistic-lock.exception";
 import { UnitOfWorkModule } from "../unit-of-work.module";
 import { PrismaModule } from "./prisma.module";
 import { PrismaService } from "./prisma.service";
-import { MAX_DISPATCH_ROUNDS } from "./prisma-unit-of-work";
 
 const UUID_V7 =
   /^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/u;
 const TRACEPARENT = "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01";
-
-const probeCreated = defineIntegrationEventContract({
-  eventName: "testing.probe.created.v1",
-  payloadSchema: z.object({ label: z.string().min(1) }),
-  schemaVersion: 2,
-});
-
-class ProbeChanged extends BaseDomainEvent<"probe.changed"> {
-  readonly eventName = "probe.changed";
-
-  constructor(aggregateId: UniqueEntityID) {
-    super(aggregateId);
-  }
-}
-
-class Probe extends AggregateRoot<Record<string, never>> {
-  static create(): Probe {
-    return new Probe({});
-  }
-
-  change(): void {
-    this.addDomainEvent(new ProbeChanged(this.id));
-  }
-}
 
 const USER_ACTOR = {
   actorId: UniqueEntityID.create().toString(),
@@ -143,7 +113,7 @@ describe("PrismaUnitOfWork (int)", () => {
     // delegates to whatever the current test sets.
     moduleRef
       .get(DomainEventDispatcher)
-      .register("probe.changed", (event) =>
+      .register(PROBE_CHANGED, (event) =>
         event instanceof ProbeChanged
           ? onProbeChanged(event)
           : Promise.resolve()
@@ -160,159 +130,28 @@ describe("PrismaUnitOfWork (int)", () => {
     await moduleRef?.close();
   });
 
-  describe("atomicity", () => {
-    it("rolls back the row and the outbox when the work throws", async () => {
-      const aggregateId = UniqueEntityID.create().toString();
-
-      await expect(
-        inContext(() =>
-          uow.execute(async () => {
-            await insertProbe("throws");
-            uow.addIntegrationEvent(probeCreated, {
-              aggregateId,
-              aggregateVersion: 1,
-              payload: { label: "throws" },
-            });
-            throw new Error("boom");
-          })
+  // T3.11: the behaviour shared with the FakeUnitOfWork.
+  describeUnitOfWorkContract("PrismaUnitOfWork", () => ({
+    committedEvents: async (aggregateId) =>
+      (await outboxOf(aggregateId)).map((row) =>
+        probeCreated.parse(row.payload).fold(
+          (error) => {
+            throw error;
+          },
+          (envelope): IntegrationEventEnvelope<unknown> => envelope
         )
-      ).rejects.toThrow("boom");
-
-      await expect(countProbes("throws")).resolves.toBe(0);
-      await expect(outboxOf(aggregateId)).resolves.toEqual([]);
-    });
-
-    it("rolls back on Left and returns the same Left", async () => {
-      const failure = { code: "TEST.REJECTED" };
-
-      const result = await inContext(() =>
-        uow.execute(async () => {
-          await insertProbe("left");
-          return left(failure);
-        })
-      );
-
-      expect(result.isLeft() && result.value).toBe(failure);
-      await expect(countProbes("left")).resolves.toBe(0);
-    });
-
-    it("commits on Right and returns its value", async () => {
-      const result = await inContext(() =>
-        uow.execute(async () => right(await insertProbe("right")))
-      );
-
-      expect(result.isRight() && result.value).toMatch(UUID_V7);
-      await expect(countProbes("right")).resolves.toBe(1);
-    });
-
-    it("turns an OptimisticLockException into left(ConcurrencyError) and rolls back", async () => {
-      const id = UniqueEntityID.create().toString();
-
-      const result = await inContext(() =>
-        uow.execute(async () => {
-          await insertProbe("conflict");
-          throw new OptimisticLockException("Probe", id, 3);
-        })
-      );
-
-      expect(result.isLeft()).toBe(true);
-      expect(result.value).toBeInstanceOf(ConcurrencyError);
-      expect(result.value).toMatchObject({
-        args: { id, resource: "Probe" },
-        code: "COMMON.CONCURRENCY_CONFLICT",
-      });
-      await expect(countProbes("conflict")).resolves.toBe(0);
-    });
-  });
-
-  describe("Domain Events", () => {
-    it("runs handlers in the same transaction", async () => {
-      onProbeChanged = async () => {
-        await insertProbe("from-handler");
-      };
-
-      await inContext(() =>
-        uow.execute(() => {
-          const probe = Probe.create();
-          probe.change();
-          uow.track(probe);
-          return Promise.resolve(right(undefined));
-        })
-      );
-
-      await expect(countProbes("from-handler")).resolves.toBe(1);
-    });
-
-    it("undoes the work when a handler fails", async () => {
-      onProbeChanged = async () => {
-        await insertProbe("handler-before-fail");
-        throw new Error("handler failed");
-      };
-
-      await expect(
-        inContext(() =>
-          uow.execute(async () => {
-            await insertProbe("work-before-handler-fail");
-            const probe = Probe.create();
-            probe.change();
-            uow.track(probe);
-            return right(undefined);
-          })
-        )
-      ).rejects.toThrow("handler failed");
-
-      await expect(countProbes("work-before-handler-fail")).resolves.toBe(0);
-      await expect(countProbes("handler-before-fail")).resolves.toBe(0);
-    });
-
-    it("re-dispatches events raised by handlers on other tracked aggregates", async () => {
-      const first = Probe.create();
-      const second = Probe.create();
-      const handled: string[] = [];
-      onProbeChanged = (event) => {
-        handled.push(event.aggregateId.toString());
-        if (event.aggregateId.equals(first.id)) {
-          second.change();
-        }
-        return Promise.resolve();
-      };
-
-      await inContext(() =>
-        uow.execute(() => {
-          uow.track(first);
-          uow.track(second);
-          first.change();
-          return Promise.resolve(right(undefined));
-        })
-      );
-
-      expect(handled).toEqual([first.id.toString(), second.id.toString()]);
-    });
-
-    it("stops a handler cycle at the dispatch limit with a clear error", async () => {
-      const probe = Probe.create();
-      let rounds = 0;
-      onProbeChanged = () => {
-        rounds += 1;
-        probe.change();
-        return Promise.resolve();
-      };
-
-      await expect(
-        inContext(() =>
-          uow.execute(async () => {
-            await insertProbe("cycle");
-            uow.track(probe);
-            probe.change();
-            return right(undefined);
-          })
-        )
-      ).rejects.toBeInstanceOf(DomainEventDispatchLimitError);
-
-      expect(rounds).toBe(MAX_DISPATCH_ROUNDS);
-      await expect(countProbes("cycle")).resolves.toBe(0);
-    });
-  });
+      ),
+    countProbes: async (label) => (await countProbes(label)) ?? 0,
+    inContext: (fn, overrides) => inContext(fn, overrides),
+    insertProbe: async (label) => {
+      await insertProbe(label);
+    },
+    onProbeChanged: (handler) => {
+      onProbeChanged = handler;
+    },
+    uow,
+    withoutContext: uow,
+  }));
 
   describe("tenant for RLS (ADR-0017)", () => {
     it("sets app.current_tenant_id from the context, LOCAL to the transaction", async () => {
@@ -384,24 +223,6 @@ describe("PrismaUnitOfWork (int)", () => {
         "schema-version": "2",
         "tenant-id": orgA,
       });
-    });
-
-    it("rolls back and throws (not Left) when the payload breaks the contract", async () => {
-      await expect(
-        inContext(() =>
-          uow.execute(async () => {
-            await insertProbe("invalid-payload");
-            uow.addIntegrationEvent(probeCreated, {
-              aggregateId: UniqueEntityID.create().toString(),
-              aggregateVersion: 1,
-              payload: { label: "" },
-            });
-            return right(undefined);
-          })
-        )
-      ).rejects.toBeInstanceOf(InvalidIntegrationEventError);
-
-      await expect(countProbes("invalid-payload")).resolves.toBe(0);
     });
 
     describe("with an active OpenTelemetry propagator", () => {
@@ -522,7 +343,7 @@ describe("PrismaUnitOfWork (int)", () => {
     });
   });
 
-  describe("nested execute (ADR-0030, 5A)", () => {
+  describe("Prisma specifics", () => {
     const txid = async () => {
       const [row] = await prisma.client.$queryRaw<
         { id: string }[]
@@ -530,24 +351,11 @@ describe("PrismaUnitOfWork (int)", () => {
       return row?.id;
     };
 
-    it("joins the outer transaction and commits once", async () => {
-      const aggregateId = UniqueEntityID.create().toString();
-      const event = {
-        aggregateId,
-        aggregateVersion: 1,
-        payload: { label: "nested" },
-      };
-
+    it("runs a nested execute in the same database transaction (ADR-0030, 5A)", async () => {
       const ids = await inContext(() =>
         uow.execute(async () => {
           const outer = await txid();
-          await insertProbe("nested");
-          uow.addIntegrationEvent(probeCreated, event);
-          const inner = await uow.execute(async () => {
-            await insertProbe("nested");
-            uow.addIntegrationEvent(probeCreated, event);
-            return right(await txid());
-          });
+          const inner = await uow.execute(async () => right(await txid()));
           return right([outer, inner.value]);
         })
       );
@@ -555,57 +363,6 @@ describe("PrismaUnitOfWork (int)", () => {
       const [outer, inner] = ids.isRight() ? ids.value : [];
       expect(outer).toBeDefined();
       expect(inner).toBe(outer);
-      await expect(countProbes("nested")).resolves.toBe(2);
-      await expect(outboxOf(aggregateId)).resolves.toHaveLength(2);
-    });
-
-    it("returns the inner Left to the outer level and rolls everything back", async () => {
-      await expect(
-        inContext(() =>
-          uow.execute(async () => {
-            await insertProbe("nested-left");
-            const inner = await uow.execute(async () => {
-              await insertProbe("nested-left");
-              return left("inner failure");
-            });
-            expect(inner.value).toBe("inner failure");
-            return right(undefined);
-          })
-        )
-      ).rejects.toBeInstanceOf(UnitOfWorkRollbackOnlyError);
-
-      await expect(countProbes("nested-left")).resolves.toBe(0);
-    });
-
-    it("rolls back without UnitOfWorkRollbackOnlyError when the outer level propagates the Left", async () => {
-      const result = await inContext(() =>
-        uow.execute(async () => {
-          await insertProbe("nested-propagated");
-          return uow.execute(async () => left("inner failure"));
-        })
-      );
-
-      expect(result.value).toBe("inner failure");
-      await expect(countProbes("nested-propagated")).resolves.toBe(0);
-    });
-  });
-
-  describe("misuse (programming errors)", () => {
-    it("requires a RequestContext", async () => {
-      await expect(uow.execute(async () => right(undefined))).rejects.toThrow(
-        RequestContextNotActiveError
-      );
-    });
-
-    it("rejects track and addIntegrationEvent outside execute", () => {
-      expect(() => uow.track(Probe.create())).toThrow(UnitOfWorkNotActiveError);
-      expect(() =>
-        uow.addIntegrationEvent(probeCreated, {
-          aggregateId: UniqueEntityID.create().toString(),
-          aggregateVersion: 1,
-          payload: { label: "outside" },
-        })
-      ).toThrow(UnitOfWorkNotActiveError);
     });
 
     it("keeps repositories on the root client outside execute", async () => {
