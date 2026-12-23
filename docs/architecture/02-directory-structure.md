@@ -56,14 +56,14 @@ saas-boilerplate/
 │   │       ├── config/                          # Validação de variáveis de ambiente com Zod
 │   │       ├── database/
 │   │       │   ├── prisma/                      # Write DB: PrismaService, PrismaUnitOfWork, OutboxRepository
-│   │       │   └── mongodb/                     # Read DB (CQRS): MongoReadService, Índices de Views, BaseProjector
+│   │       │   └── mongodb/                     # Read DB (CQRS): MongoReadService, Índices de Views
 │   │       ├── cache/                           # RedisService, RedisCacheAdapter, RedisDistributedLock
 │   │       ├── cryptography/                    # Argon2Hasher, JwtEncrypter
 │   │       ├── auth/                            # Guards JWT, CASL AbilityFactory base, @CurrentUser, @CurrentTenant
 │   │       ├── i18n/                            # Configuração nestjs-i18n + dicionários (locales/en, locales/pt-BR)
 │   │       ├── observability/                   # OpenTelemetry setup, Pino Logger, CorrelationIdInterceptor
 │   │       ├── resilience/                      # Decorators e Policies (CircuitBreaker, Retry, Timeout, RateLimit)
-│   │       ├── messaging/                       # KafkaProducer, KafkaConsumer, SchemaRegistry, OutboxRelayWorker, DLQHandler
+│   │       ├── messaging/                       # Kafka (producer/consumer), SchemaRegistry, OutboxRelayWorker, runtime de consumo + DLQ, BaseProjector (ADR-0038)
 │   │       └── http/                            # Fastify adapters, GlobalDomainExceptionFilter, Scalar setup
 │   │
 │   ├── integrations/                            # Gateways Externos + Anti-Corruption Layer (ACL)

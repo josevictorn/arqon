@@ -22,7 +22,7 @@
 
 ## Obrigatórios
 - **Anti-vazamento cross-tenant:** todo repositório/query de dado de tenant tem teste que cria dados em 2 organizações e prova que A não lê nem altera B (int, com RLS ativo).
-- **Idempotência:** todo projector/consumer tem teste que entrega o mesmo evento 2x (e fora de ordem por `aggregateVersion`) e prova efeito único (ADR-0008).
+- **Idempotência:** todo projector/consumer tem teste que entrega o mesmo evento 2x (e fora de ordem por `aggregateVersion`) e prova efeito único (ADR-0008): duplicata e versão menor que a guardada são `skipped`; versão igual com outro `eventId` (mesma transação) é aplicada (ADR-0036).
 - Use case: teste os ramos `left` (erro de domínio) e `right`.
 
 ## Referência

@@ -21,8 +21,7 @@ src/modules/billing/
 │   ├── use-cases/
 │   │   ├── commands/                            # Escrita no PostgreSQL (create-subscription, cancel-subscription)
 │   │   └── queries/                             # Leitura no MongoDB (get-billing-overview.query.ts)
-│   ├── projectors/                              # Sincronizadores Kafka -> MongoDB (billing-overview.projector.ts)
-│   ├── subscribers/                             # Handlers de Domain Events e Integration Events de negócio
+│   ├── subscribers/                             # Handlers de Domain Events e de Integration Events de negócio (estendem BaseSubscriber)
 │   └── policies/                                # Definições CASL específicas do módulo (BillingAbility)
 │
 ├── infra/                                       # DETALHES TÉCNICOS DO MÓDULO
@@ -32,26 +31,28 @@ src/modules/billing/
 │       │   └── mappers/                         # PrismaSubscriptionMapper (toDomain / toPrisma)
 │       └── mongodb/                             # READ SIDE (MongoDB Views Desnormalizadas)
 │           ├── repositories/                    # MongoBillingReadRepository
+│           ├── projectors/                      # Sincronizadores Kafka -> MongoDB (billing-overview.projector.ts, estendem BaseProjector)
 │           └── schemas/                         # Índices e validação da collection (billing_overview_views)
 │
-├── presentation/                                # PORTA DE ENTRADA (HTTP / Webhooks / Consumers)
+├── presentation/                                # PORTA DE ENTRADA (HTTP / Webhooks)
 │   ├── http/
 │   │   ├── controllers/                         # CreateSubscriptionController, GetBillingOverviewController
 │   │   ├── dtos/                                # Zod Schemas + createZodDto (nestjs-zod)
 │   │   └── presenters/                          # SubscriptionPresenter (toHTTP)
-│   └── consumers/                               # Kafka Controllers que delegam para Subscribers e Projectors
 │
 └── billing.module.ts                            # Declara providers internos e exporta APENAS o BillingFacadeContract
 ```
+
+> **Projectors, subscribers e assinatura de tópicos** ([ADR-0038](../decisions/0038-posicao-de-projectors-e-subscribers-e-assinatura-de-topicos.md)): o projector é adaptador do read side e fica em `infra/persistence/mongodb/projectors/` (estende `BaseProjector`); o subscriber de Integration Event fica em `application/subscribers/` (estende `BaseSubscriber`, sem importar `infra/`). Os dois assinam tópicos só com `@IntegrationEventConsumer({ name })` na classe e `@OnIntegrationEvent(contract)` nos métodos; não existe `presentation/consumers/`.
 
 ## Regras de Dependência entre Camadas
 
 ```mermaid
 flowchart BT
     Domain["1. domain/\n(Zero dependências externas)"]
-    App["2. application/\n(Commands, Queries, Projectors, Contratos)"]
-    Infra["3. infra/\n(Prisma para Commands | MongoDB para Queries/Projectors)"]
-    Pres["4. presentation/\n(Controllers HTTP e Kafka Consumers)"]
+    App["2. application/\n(Commands, Queries, Subscribers, Contratos)"]
+    Infra["3. infra/\n(Prisma para Commands | MongoDB para Queries e Projectors)"]
+    Pres["4. presentation/\n(Controllers HTTP e Webhooks)"]
 
     App --> Domain
     Infra --> App

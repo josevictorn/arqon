@@ -108,11 +108,11 @@ Toda violação retorna `Left<DomainError>` com `code` e `i18nKey` traduzidos em
 | `GetUserProfileQuery` | MongoDB (`user_profile_views`) | `{ userId }` | `{ id, name, email, avatarUrl, locale, emailVerified, mfaEnabled, createdAt, updatedAt }` |
 | `ListMyActiveSessionsQuery` | PostgreSQL (`sessions`) *(leitura direta de estado de segurança do próprio usuário)* | `{ userId, currentSessionId }` | `Array<{ id, ipAddress, userAgent, mfaVerified, lastActiveAt, createdAt, expiresAt, isCurrent }>` |
 
-### 3.3. Read Models / Projectors (`src/modules/iam/presentation/projectors/`)
+### 3.3. Read Models / Projectors (`src/modules/iam/infra/persistence/mongodb/projectors/` — [ADR-0038](../../decisions/0038-posicao-de-projectors-e-subscribers-e-assinatura-de-topicos.md))
 
 | Projector | Collection MongoDB | Eventos Consumidos | Comportamento Idempotente (`BaseProjector` — ADR-0008) |
 |---|---|---|---|
-| `UserProfileProjector` | `user_profile_views` | • `iam.user.registered.v1`<br/>• `iam.user.email_verified.v1`<br/>• `iam.user.updated.v1`<br/>• `iam.mfa.enabled.v1`<br/>• `iam.mfa.disabled.v1`<br/>• `iam.user.anonymized.v1` | • `registered`: insere view inicial (`emailVerified: false`, `mfaEnabled: false`).<br/>• `email_verified`: atualiza `emailVerified: true`.<br/>• `updated`: atualiza `name`, `locale`, `avatarUrl`.<br/>• `mfa.enabled` / `disabled`: atualiza `mfaEnabled`.<br/>• `anonymized`: remove o documento (`deleteOne({ _id: userId })`). |
+| `UserProfileProjector` | `user_profile_views` | • `iam.user.registered.v1`<br/>• `iam.user.email_verified.v1`<br/>• `iam.user.updated.v1`<br/>• `iam.mfa.enabled.v1`<br/>• `iam.mfa.disabled.v1`<br/>• `iam.user.anonymized.v1` | • `registered`: insere view inicial (`emailVerified: false`, `mfaEnabled: false`).<br/>• `email_verified`: atualiza `emailVerified: true`.<br/>• `updated`: atualiza `name`, `locale`, `avatarUrl`.<br/>• `mfa.enabled` / `disabled`: atualiza `mfaEnabled`.<br/>• `anonymized`: transforma o documento em tombstone (`projectDelete`, só ids e estado de idempotência; [ADR-0036](../../decisions/0036-ordem-por-agregado-no-relay-e-nos-projectors.md)), nunca `deleteOne`; a query trata o tombstone como inexistente. |
 
 ---
 

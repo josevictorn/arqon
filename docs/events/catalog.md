@@ -3,7 +3,7 @@
 Fonte única de **quais eventos existem, quem produz e quem consome**. Toda task que cria, altera ou consome um evento atualiza este arquivo no mesmo PR.
 
 - **Convenção de tópico:** `<bounded-context>.<aggregate>.<action>.v<version>` (ex.: `billing.subscription.paid.v1`)
-- **DLQ:** `<topic>.dlq`
+- **DLQ:** `<topic>.dlq`, uma por tópico e compartilhada pelos grupos. Recebe a mensagem original byte a byte (mesma `key`, `value` e headers) + `dlq-original-topic`, `dlq-original-partition`, `dlq-original-offset`, `dlq-consumer`, `dlq-error-type`, `dlq-error-message` (≤ 1 KB), `dlq-attempts` e `dlq-failed-at`; o stack trace fica só na linha `kafka.event.dlq`. Sem tópicos de retry. Ver [ADR-0037](../decisions/0037-topologia-de-consumo-kafka-grupo-por-consumidor-retry-e-dlq.md).
 - **Chave da mensagem:** `aggregateId` (ordem por agregado). Ver [ADR-0007](../decisions/0007-outbox-relay.md).
 - **Contrato (schema Zod + JSON Schema Registry):** `src/shared/contracts/events/<ctx>/<aggregate>-<action>.v<N>.event.ts`. Ver [ADR-0020](../decisions/0020-schema-registry-json-schema.md).
 - **Envelope:** `IntegrationEventEnvelope<TPayload>` (`eventId` UUIDv7, `eventName`, `schemaVersion`, `aggregateId`, `aggregateVersion`, `occurredAt`, `tenantId`, `correlationId`, `traceparent`, `actor`, `payload`). Ver [ADR-0019](../decisions/0019-envelope-integration-event.md).

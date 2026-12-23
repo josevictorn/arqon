@@ -1,6 +1,6 @@
 # ADR-0007: Estratégia do Outbox Relay (`LISTEN / NOTIFY` + Fallback Polling de 60s com `FOR UPDATE SKIP LOCKED`)
 
-- **Status:** Aceito
+- **Status:** Aceito — complementado por [ADR-0036](./0036-ordem-por-agregado-no-relay-e-nos-projectors.md) (ordem por agregado na drenagem)
 - **Data:** 2026-10-31
 - **Decisores:** José Victor
 - **Tasks relacionadas:** T3.05, T4.03

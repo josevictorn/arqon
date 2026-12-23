@@ -27,7 +27,7 @@ Boilerplate SaaS em **NestJS + Fastify** com DDD, Clean/Hexagonal Architecture e
 - Um módulo **nunca** importa arquivos de outro módulo. Comunicação só via `src/shared/contracts` (Facades e Integration Events).
 - Use cases retornam `Either<DomainError, T>`; não lançam exceção para erro de negócio esperado. Controllers convertem com `unwrapOrThrow(result)` e retornam o DTO de sucesso; erros HTTP saem só pelo `GlobalDomainExceptionFilter` em Problem Details (ADR-0029); a única exceção são os probes `/health/*` (ADR-0033).
 - Commands escrevem no Postgres via `UnitOfWork` + Outbox. Queries leem **só** do MongoDB/Redis. Ninguém publica no Kafka diretamente.
-- Todo projector/consumer é idempotente (ver ADR-0008).
+- Todo projector/consumer é idempotente (ver ADR-0008). Ordem por agregado: o relay publica no máximo um evento por agregado de cada vez; o projector usa a guarda `>=` por agregado do `BaseProjector` e remove por tombstone, nunca `deleteOne` (ADR-0036). Um consumer group por consumidor (`<APP_SLUG>.<consumerName>`), retry em processo e falha final em `<topic>.dlq`; nunca tópicos `.retry.N` (ADR-0037).
 - Toda chamada externa fica em `src/integrations/` atrás de Gateway + ACL + policy de resiliência.
 - IDs de entidades, agregados e eventos são **UUIDv7 gerados no domínio** (`UniqueEntityID`); nunca `autoincrement`, `uuid()` do banco ou UUIDv4 (ADR-0014).
 - JWT só com **EdDSA (Ed25519) via `jose`**, atrás de `TokenEncrypterGateway`; o refresh token é opaco, nunca JWT. Proibido `HS256`/`RS256` (ADR-0015).

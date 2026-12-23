@@ -1,6 +1,6 @@
 # ADR-0008: Idempotência de consumers e projectors (co-localizada com o efeito)
 
-- **Status:** Aceito
+- **Status:** Aceito — complementado por [ADR-0036](./0036-ordem-por-agregado-no-relay-e-nos-projectors.md) (guarda de versão por agregado e tombstone no `BaseProjector`)
 - **Data:** 2026-10-31
 - **Decisores:** José Victor
 - **Tasks relacionadas:** T2.05, T4.05, T6.06, T7.06, T8.07

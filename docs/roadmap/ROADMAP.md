@@ -96,14 +96,20 @@ flowchart LR
 
 **Saída da fase:** teste e2e prova o pipeline Command fake → Outbox → Kafka → Projector → Mongo, com idempotência e DLQ.
 
+> Detalhada em 2026-12-22. T4.01, T4.03, T4.04 e T4.05 foram quebradas em `a/b` para caber em PRs de até ~400 linhas. A partir da T4.01a, os testes que usam Kafka exigem o profile `messaging` (o CI passa a subi-lo). **ADRs do detalhamento, todos aceitos em 2026-12-23:** [0036](../decisions/0036-ordem-por-agregado-no-relay-e-nos-projectors.md) (ordem por agregado no relay + guarda de versão por agregado e tombstone nos projectors), [0037](../decisions/0037-topologia-de-consumo-kafka-grupo-por-consumidor-retry-e-dlq.md) (um consumer group por consumidor, retry em processo, DLQ e contexto `SYSTEM`) e [0038](../decisions/0038-posicao-de-projectors-e-subscribers-e-assinatura-de-topicos.md) (projector em `infra/`, subscriber em `application/`, assinatura por decorator). Nenhuma task da F4 está bloqueada por ADR.
+
 | ID | Task | Depende de | ADRs | Status |
 |---|---|---|---|---|
-| T4.01 | Módulo Kafka: producer/consumer atrás de portas (`EventBusGateway`) | F3 | 0004 | ☐ |
-| T4.02 | Schema Registry: registro/validação/serialização JSON Schema a partir dos contratos Zod (`BACKWARD`) + snapshot de JSON Schema por `(eventName, schemaVersion)` | T4.01, T2.05 | 0004, 0020, 0023 | ☐ |
-| T4.03 | `OutboxRelayWorker` (`LISTEN/NOTIFY` + fallback 60s, entrypoint de worker) + propagação de `traceparent` | T4.01, T3.05c | 0007, 0013 | ☐ |
-| T4.04 | Pipeline de consumo: retry com backoff + DLQ + métricas de lag | T4.01 | 0013 | ☐ |
-| T4.05 | Idempotência: `BaseProjector` (Mongo) + `BaseSubscriber` (`processed_events`) | T4.04 | 0008, 0013 | ☐ |
-| T4.06 | Teste e2e do pipeline CQRS completo com um módulo `_example` descartável | T4.02–T4.05 | — | ☐ |
+| [T4.01a](./tasks/T4.01a-kafka-producer-admin.md) | Kafka: producer idempotente atrás de `EventBusGateway`, admin de tópicos (`ensureTopics` + `.dlq`), `KAFKA_TOPIC_PREFIX` (isolamento por arquivo nos testes) + CI com `messaging` | F3 | 0004, 0011, 0012, 0021 | 📝 |
+| [T4.01b](./tasks/T4.01b-kafka-consumer-health.md) | Kafka: consumer atrás de `EventConsumerGateway` (commit manual após o handler, `stop()` gracioso) + `KafkaHealthIndicator` | T4.01a | 0004, 0008, 0033 | 📝 |
+| [T4.02](./tasks/T4.02-schema-registry.md) | Schema Registry: `IntegrationEventContractsModule.forFeature`, registro `BACKWARD` no boot, serialização com *framing* Confluent + snapshot de JSON Schema por `(eventName, schemaVersion)` + histórico `BACKWARD` | T4.01a, T2.05 | 0004, 0020, 0021, 0023, 0024 | 📝 |
+| [T4.03a](./tasks/T4.03a-worker-entrypoint.md) | Entrypoint de worker (`main.worker.ts`, `WorkersModule`, probes + `/metrics` em `WORKER_PORT`) + `RUN_WORKERS_IN_API` | T4.01b, T4.02 | 0006, 0007, 0012, 0013, 0033 | 📝 |
+| [T4.03b](./tasks/T4.03b-outbox-relay-worker.md) | `OutboxRelayWorker` (`LISTEN/NOTIFY` + fallback 60s, um evento por agregado em voo, retry → `FAILED`, limpeza) + span PRODUCER / `traceparent` | T4.03a, T4.02, T3.05c | 0006, 0007, 0013, 0019, [0036](../decisions/0036-ordem-por-agregado-no-relay-e-nos-projectors.md) | 📝 |
+| [T4.04a](./tasks/T4.04a-consumer-runtime.md) | Runtime de consumo: `@IntegrationEventConsumer` + `@OnIntegrationEvent`, grupo por consumidor, desserialização, `RequestContext` `SYSTEM`, span CONSUMER, linha canônica `kafka.event.*` | T4.01b, T4.02, T4.03a | 0006, 0013, 0017, 0019, 0032, [0037](../decisions/0037-topologia-de-consumo-kafka-grupo-por-consumidor-retry-e-dlq.md), [0038](../decisions/0038-posicao-de-projectors-e-subscribers-e-assinatura-de-topicos.md) | 📝 |
+| [T4.04b](./tasks/T4.04b-consumer-retry-dlq-metrics.md) | Pipeline de consumo: retry em processo com backoff + DLQ (`<topic>.dlq` + headers `dlq-*`) + métricas de consumo e lag | T4.04a | 0006, 0013, [0037](../decisions/0037-topologia-de-consumo-kafka-grupo-por-consumidor-retry-e-dlq.md) | 📝 |
+| [T4.05a](./tasks/T4.05a-base-projector.md) | `BaseProjector` (Mongo): `_processedEventIds` + guarda `>=` por agregado + tombstone, em um `updateOne` | T4.04a, T3.06 | 0008, 0013, [0036](../decisions/0036-ordem-por-agregado-no-relay-e-nos-projectors.md), [0038](../decisions/0038-posicao-de-projectors-e-subscribers-e-assinatura-de-topicos.md) | 📝 |
+| [T4.05b](./tasks/T4.05b-base-subscriber.md) | `BaseSubscriber` (PG): `processed_events` na mesma transação do efeito + `ProcessedEventsStore` com fake e suíte de contrato | T4.04a, T3.05c | 0008, 0017, 0030, 0031, [0037](../decisions/0037-topologia-de-consumo-kafka-grupo-por-consumidor-retry-e-dlq.md), [0038](../decisions/0038-posicao-de-projectors-e-subscribers-e-assinatura-de-topicos.md) | 📝 |
+| [T4.06](./tasks/T4.06-cqrs-pipeline-e2e.md) | Teste e2e do pipeline CQRS completo (idempotência + DLQ) com um módulo `example` descartável | T4.03b, T4.04b, T4.05a, T4.05b | 0007, 0008, 0019, 0030, 0036–0038 | 📝 |
 
 ## F5 — Gateways compartilhados e integrações
 

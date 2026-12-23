@@ -82,41 +82,40 @@ export interface BillingOverviewReadModel {
 }
 ```
 
-Os **Projectors** reagem aos eventos do Kafka de **qualquer módulo** e aplicam mutações atômicas cirúrgicas no documento do MongoDB:
+Os **Projectors** reagem aos eventos do Kafka de **qualquer módulo** e aplicam mutações atômicas cirúrgicas no documento do MongoDB. Eles ficam em `infra/persistence/mongodb/projectors/` do módulo, estendem `BaseProjector` e assinam os tópicos por decorator ([ADR-0038](../decisions/0038-posicao-de-projectors-e-subscribers-e-assinatura-de-topicos.md)). O helper `project` acrescenta a idempotência e a guarda de versão por agregado ([ADR-0008](../decisions/0008-idempotencia-de-consumers.md), [ADR-0036](../decisions/0036-ordem-por-agregado-no-relay-e-nos-projectors.md)); nunca chame `updateOne` direto na collection. A API exata do `BaseProjector` é definida na T4.05a:
 
 ```typescript
-// src/modules/billing/application/projectors/billing-overview.projector.ts
+// src/modules/billing/infra/persistence/mongodb/projectors/billing-overview.projector.ts
 @Injectable()
-export class BillingOverviewProjector {
-  constructor(private readonly mongo: MongoReadService) {}
-
+@IntegrationEventConsumer({ name: 'billing-overview-projector' }) // grupo <APP_SLUG>.billing-overview-projector (ADR-0037)
+export class BillingOverviewProjector extends BaseProjector {
   // Quando um novo membro aceita convite no módulo Tenancy (Cross-Module Projection!)
-  async onMemberAccepted(event: MemberAcceptedV1Payload): Promise<void> {
-    await this.mongo.collection<BillingOverviewReadModel>('billing_overview_views').updateOne(
-      { _id: event.organizationId },
-      {
-        $inc: { 'usage.currentMembers': 1, version: 1 },
-        $set: { updatedAt: new Date() },
-      },
-    )
+  @OnIntegrationEvent(memberAcceptedV1)
+  onMemberAccepted(event: MemberAcceptedV1): Promise<ConsumerOutcome> {
+    return this.project<BillingOverviewView>('billing_overview_views', {
+      id: event.payload.organizationId,
+      event, // eventId + aggregateId/aggregateVersion para a guarda
+      update: { $inc: { 'usage.currentMembers': 1 } },
+    })
   }
 
   // Quando uma fatura é paga no módulo Billing
-  async onInvoicePaid(event: InvoicePaidV1Payload): Promise<void> {
-    await this.mongo.collection<BillingOverviewReadModel>('billing_overview_views').updateOne(
-      { _id: event.organizationId },
-      {
-        $set: { subscriptionStatus: 'ACTIVE', updatedAt: new Date() },
-        $inc: { version: 1 },
+  @OnIntegrationEvent(invoicePaidV1)
+  onInvoicePaid(event: InvoicePaidV1): Promise<ConsumerOutcome> {
+    return this.project<BillingOverviewView>('billing_overview_views', {
+      id: event.payload.organizationId,
+      event,
+      update: {
+        $set: { subscriptionStatus: 'ACTIVE' },
         $push: {
           recentInvoices: {
-            $each: [event.invoiceSummary],
+            $each: [toInvoiceSummary(event.payload)],
             $position: 0,
             $slice: 5, // Mantém automaticamente apenas as 5 últimas faturas embutidas no documento!
           },
         },
       },
-    )
+    })
   }
 }
 ```
@@ -124,7 +123,7 @@ export class BillingOverviewProjector {
 ## 5.4. Tratamento de Consistência Eventual (`Read-Your-Own-Writes`)
 Como a sincronização `PostgreSQL → Outbox → Kafka → MongoDB` leva tipicamente entre `30ms` e `150ms`, aplicamos 3 padrões para que o usuário nunca perceba atraso na interface:
 1. **Retorno Enriquecido no Command**: Quando o usuário cria um recurso (`POST`), o próprio Command retorna o `id` e o resumo imediato para a UI atualizar seu estado local (*Optimistic UI*).
-2. **Idempotência e Ordenação por `version` / `occurredAt`**: Todo Projector valida se o evento recebido é mais recente que a versão do documento no MongoDB antes de aplicar mudanças, evitando sobrescritas fora de ordem.
+2. **Idempotência e ordem por agregado** ([ADR-0036](../decisions/0036-ordem-por-agregado-no-relay-e-nos-projectors.md)): o relay publica no máximo um evento por agregado de cada vez, então o Kafka recebe os eventos de cada agregado em ordem. O `BaseProjector` aplica um evento só se o `eventId` não estiver em `_processedEventIds` **e** o `aggregateVersion` for `>=` à versão guardada daquele agregado em `_aggregateVersions.<aggregateId>` (a igualdade aceita vários eventos da mesma transação). Remoção de view é tombstone (`_deleted: true`), nunca `deleteOne`, e queries ignoram tombstones e campos que começam com `_`.
 3. **Rebuild de Views (Replayability)**: Como o PostgreSQL é a fonte da verdade e o Kafka retém os eventos, qualquer View do MongoDB pode ser recriada do zero ou ter novos campos adicionados a qualquer momento sem perda de dados.
 
 ---
@@ -218,21 +217,23 @@ sequenceDiagram
     
     DB-->>Relay: NOTIFY outbox_new_event (ou Fallback Polling a cada 60s — ver ADR-0007)
     loop Drena lotes até esvaziar a fila
-        Relay->>DB: SELECT * FROM outbox_events WHERE status='PENDING' AND next_attempt_at <= NOW() FOR UPDATE SKIP LOCKED
+        Relay->>DB: SELECT … WHERE status='PENDING' AND next_attempt_at <= NOW() AND sem evento anterior não publicado do mesmo agregado (ADR-0036) FOR UPDATE SKIP LOCKED
         Relay->>SR: Valida e serializa payload ( ex: tenancy.member.invited.v1 )
         Relay->>Kafka: Publica mensagem (key=aggregateId) com headers (traceparent, eventId, version)
         Relay->>DB: UPDATE outbox_events SET status='PUBLISHED', published_at=NOW()
     end
 
-    Kafka->>Cons: Entrega evento (tenancy.member.invited.v1)
+    Kafka->>Cons: Entrega evento ao grupo <APP_SLUG>.<consumerName> (um grupo por consumidor — ADR-0037)
     alt Processamento com Sucesso (Idempotência co-localizada — ver ADR-0008)
         Cons->>DB: Projectors: updateOne atômico com _processedEventIds no Mongo | Subscribers: processed_events na mesma tx do PG
         Cons->>Kafka: Commit Offset
-    else Falha após N Retries (Exponential Backoff)
-        Cons->>DLQ: Envia para tenancy.member.invited.v1.dlq com stacktrace
-        Cons->>Kafka: Commit Offset (não trava a partição)
+    else Falha após N retries em processo (backoff + jitter, partição aguarda) ou mensagem inválida (sem retry)
+        Cons->>DLQ: Mensagem original byte a byte + headers dlq-* em tenancy.member.invited.v1.dlq (stack só no log kafka.event.dlq)
+        Cons->>Kafka: Commit Offset após o ack da DLQ
     end
 ```
+
+Regras do consumo ([ADR-0037](../decisions/0037-topologia-de-consumo-kafka-grupo-por-consumidor-retry-e-dlq.md)): um consumer group por projector/subscriber (`<APP_SLUG>.<consumerName>`, começando do início do tópico); retry em processo, sem tópicos `.retry.N`; bytes sem *framing*, schema desconhecido, envelope fora do contrato e `NonRetryableMessageError` vão direto para a DLQ; o `Left` de um use case num subscriber é resultado de negócio (rollback + commit do offset, sem retry); o handler roda como `SYSTEM` com `tenantId` e `correlationId` do envelope.
 
 ### Versionamento de Eventos e Schema Registry
 - Todo tópico segue a convenção: `<bounded-context>.<aggregate>.<action>.v<version>` (ex: `billing.subscription.paid.v1`).

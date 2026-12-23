@@ -16,8 +16,8 @@ Este é o **lugar único** para entender *por que* o boilerplate é como é. Lei
 | [0004](./0004-cliente-kafka.md) | Cliente Kafka (`@confluentinc/kafka-javascript`) | ✅ Aceito | — | 2026-10-31 |
 | [0005](./0005-biblioteca-de-resiliencia.md) | Biblioteca de resiliência (`cockatiel` + `@Resilient`) e Provider Factory sem fallback automático | ✅ Aceito | — | 2026-10-31 |
 | [0006](./0006-observabilidade.md) | Observabilidade: 100% OpenTelemetry + Pino + Prometheus + Grafana (`otel-lgtm`) | ✅ Aceito | — | 2026-10-31 |
-| [0007](./0007-outbox-relay.md) | Outbox Relay: `LISTEN / NOTIFY` + Fallback Polling de 60s (`FOR UPDATE SKIP LOCKED`) | ✅ Aceito | — | 2026-10-31 |
-| [0008](./0008-idempotencia-de-consumers.md) | Idempotência co-localizada com o efeito (`BaseProjector` no Mongo + `processed_events` no PG) | ✅ Aceito | — | 2026-10-31 |
+| [0007](./0007-outbox-relay.md) | Outbox Relay: `LISTEN / NOTIFY` + Fallback Polling de 60s (`FOR UPDATE SKIP LOCKED`) | ✅ Aceito (complementado por 0036) | — | 2026-10-31 |
+| [0008](./0008-idempotencia-de-consumers.md) | Idempotência co-localizada com o efeito (`BaseProjector` no Mongo + `processed_events` no PG) | ✅ Aceito (complementado por 0036) | — | 2026-10-31 |
 | [0009](./0009-domain-events-e-unit-of-work.md) | `UnitOfWork` com `AsyncLocalStorage` + Domain Events na tx + `addIntegrationEvent` no Outbox | ✅ Aceito (complementado por 0025) | — | 2026-10-31 |
 | [0010](./0010-enforcement-de-arquitetura.md) | Enforcement automático de arquitetura (`dependency-cruiser` + testes) | ✅ Aceito | — | 2026-10-31 |
 | [0011](./0011-infraestrutura-local.md) | Infraestrutura local: Docker Compose com profiles (`core`, `messaging`, `mail-storage`, `observability`, `full`) | ✅ Aceito (♻️ parcialmente por 0021) | — | 2026-10-31 |
@@ -45,6 +45,9 @@ Este é o **lugar único** para entender *por que* o boilerplate é como é. Lei
 | [0033](./0033-probes-de-saude-fora-do-problem-details.md) | Probes de saúde (`/health/*`) respondem no formato de probe (`{ status, checks }`), fora do Problem Details | ✅ Aceito | — | 2026-12-19 |
 | [0034](./0034-transporte-de-logs-stdout-e-otlp-opcional.md) | Transporte de logs: stdout sempre + envio OTLP opcional (`OTEL_LOGS_EXPORTER`) da linha já serializada, pelo mesmo `NodeSDK` | ✅ Aceito | — | 2026-12-21 |
 | [0035](./0035-integracao-externa-indisponivel-responde-503.md) | Integração externa indisponível (circuito aberto, bulkhead, timeout, retries esgotados) responde `503 COMMON.SERVICE_UNAVAILABLE` com `Retry-After` | ✅ Aceito | — | 2026-12-21 |
+| [0036](./0036-ordem-por-agregado-no-relay-e-nos-projectors.md) | Ordem por agregado: relay com no máximo um evento por agregado em voo + producer idempotente; projector com guarda `>=` por agregado (`_aggregateVersions`) e tombstone | ✅ Aceito | — | 2026-12-22 |
+| [0037](./0037-topologia-de-consumo-kafka-grupo-por-consumidor-retry-e-dlq.md) | Um consumer group por consumidor (`<APP_SLUG>.<consumerName>`), retry em processo com backoff, DLQ `<topic>.dlq` com headers `dlq-*` e handler como `SYSTEM` | ✅ Aceito | — | 2026-12-22 |
+| [0038](./0038-posicao-de-projectors-e-subscribers-e-assinatura-de-topicos.md) | Projector em `infra/persistence/mongodb/projectors/`, subscriber em `application/subscribers/`, assinatura por `@IntegrationEventConsumer` + `@OnIntegrationEvent` (sem `presentation/consumers/`) | ✅ Aceito | — | 2026-12-22 |
 
 Legenda: ✅ Aceito · ⏳ Proposto · ❌ Rejeitado · ♻️ Substituído
 

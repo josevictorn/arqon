@@ -5,7 +5,8 @@
 - Evento novo ou alterado → atualize [docs/events/catalog.md](../../docs/events/catalog.md) no mesmo PR.
 
 ## Anatomia (fixa para todo módulo)
-`domain/` (entities, value-objects, events, factories, services, errors) · `application/` (repositories, read-models, facades, use-cases/commands|queries, projectors, subscribers, policies) · `infra/persistence/` (`prisma/` escrita, `mongodb/` leitura) · `presentation/` (`http/`, `consumers/`) · `<ctx>.module.ts`. Detalhes: [03-module-anatomy.md](../../docs/architecture/03-module-anatomy.md).
+`domain/` (entities, value-objects, events, factories, services, errors) · `application/` (repositories, read-models, facades, use-cases/commands|queries, subscribers, policies) · `infra/persistence/` (`prisma/` escrita, `mongodb/` leitura: `repositories/`, `projectors/`, `schemas/`) · `presentation/` (`http/`) · `<ctx>.module.ts`. Detalhes: [03-module-anatomy.md](../../docs/architecture/03-module-anatomy.md).
+- **Consumidores de Integration Event (ADR-0038):** projector em `infra/persistence/mongodb/projectors/` estendendo `BaseProjector`; subscriber em `application/subscribers/` estendendo `BaseSubscriber` (sem importar `infra/`). Assinatura só por `@IntegrationEventConsumer({ name })` + `@OnIntegrationEvent(contract)`; nunca chame o `EventConsumerGateway` direto, e não crie `presentation/consumers/`.
 
 ## Nomes de arquivo (kebab-case + sufixo)
 - `create-subscription.command.ts` · `get-billing-overview.query.ts` · `billing-overview.projector.ts` · `invoice-paid.subscriber.ts`
