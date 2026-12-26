@@ -53,7 +53,7 @@ Merge → ROADMAP atualizado → ADRs com status final → skills/docs atualizad
 
 Uma task só está pronta quando **todos** os itens valem:
 
-1. `pnpm verify` passa (lint, typecheck, arch:check, testes unit; `pnpm infra:up` + `test:int`/`test:e2e` quando a task tocar infra ou endpoints — o CI roda os dois com o profile `core`).
+1. `pnpm verify` passa (lint, typecheck, arch:check, testes unit; `pnpm infra:up` + `test:int`/`test:e2e` quando a task tocar infra ou endpoints — o CI roda os dois com os profiles `core` + `messaging`).
 2. Cada critério de aceite da task está atendido e marcado.
 3. Testes novos cobrem o comportamento (domínio: unit; repositórios/projectors: integração; endpoints: e2e).
 4. Nenhuma regra do `AGENTS.md` (raiz e o aninhado da pasta tocada) violada; nenhuma exceção nova de lint/arquitetura sem ADR.

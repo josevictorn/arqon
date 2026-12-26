@@ -1,7 +1,7 @@
 # CI — runs the same checks as the local workflow (docs/workflow.md, DoD).
 #
 #   verify       -> pnpm verify (lint + typecheck + arch:check + test:cov, 100% in shared/core)
-#   integration  -> compose profile `core` + test:int + test:e2e
+#   integration  -> compose profiles `core` + `messaging` + test:int + test:e2e
 #
 # Integration uses docker-compose.yml instead of `services:` to keep parity
 # with local infra (ADR-0011): same images, healthchecks and Mongo replica set.
@@ -64,8 +64,9 @@ jobs:
       # Compose reads `.env` for APP_SLUG and ports; tests read the same values.
       - run: cp .env.example .env
 
-      # Add `--profile messaging` here once tests need Kafka/Schema Registry.
-      - name: Start infra (profile core)
+      # `pnpm infra:up` = profiles `core` + `messaging` (Redpanda: Kafka API +
+      # Schema Registry), the same as local (T4.01a).
+      - name: Start infra (profiles core + messaging)
         run: pnpm infra:up
 
       # Each int test file migrates its own PostgreSQL schema (test/support/postgres.ts).
@@ -80,5 +81,5 @@ jobs:
       - name: Dump infra logs
         if: failure()
         run: |
-          docker compose --profile core ps --all
-          docker compose --profile core logs --no-color
+          docker compose --profile core --profile messaging ps --all
+          docker compose --profile core --profile messaging logs --no-color

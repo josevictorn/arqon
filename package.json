@@ -15,7 +15,7 @@
     "format": "biome format --write",
     "infra:down": "docker compose --profile full down",
     "infra:reset": "docker compose --profile full down --volumes --remove-orphans",
-    "infra:up": "docker compose --profile core up -d --wait",
+    "infra:up": "docker compose --profile core --profile messaging up -d --wait",
     "infra:up:full": "docker compose --profile full up -d --wait",
     "init:project": "node scripts/init-project.ts",
     "postinstall": "prisma generate",
