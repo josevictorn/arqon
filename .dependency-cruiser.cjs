@@ -8,6 +8,7 @@
  */
 
 const ADR = "docs/decisions/0010-enforcement-de-arquitetura.md";
+const ADR_KAFKA = "docs/decisions/0004-cliente-kafka.md";
 
 // Matches both a resolved path (node_modules/.pnpm/.../node_modules/<pkg>/...)
 // and the raw specifier of a package that is not installed yet.
@@ -97,6 +98,21 @@ module.exports = {
       name: "integrations-isolated",
       severity: "error",
       to: { path: "^src/integrations/[^/]+/providers/" },
+    },
+    {
+      comment:
+        "kafka-client-isolated: only src/shared/infra/messaging/ imports the Kafka client " +
+        "(@confluentinc/kafka-javascript). " +
+        "Fix: depend on the EventBusGateway port (src/shared/application/gateways) or on the " +
+        "providers of src/shared/infra/messaging/kafka (KafkaTopicAdmin, KafkaTopicNaming). " +
+        `See ADR-0004 (${ADR_KAFKA}) and ADR-0010 (${ADR}).`,
+      from: {
+        path: "^src/",
+        pathNot: "^src/shared/infra/messaging/",
+      },
+      name: "kafka-client-isolated",
+      severity: "error",
+      to: { path: KAFKA },
     },
     {
       comment:
