@@ -13,6 +13,7 @@ const VALID_ENV = {
   APP_SLUG: "acme-cloud",
   CORS_ORIGINS: "http://localhost:5173",
   DATABASE_URL: "postgresql://user:pass@localhost:5432/acme",
+  KAFKA_BROKERS: "localhost:9092",
   MONGODB_URI: "mongodb://localhost:27017/acme",
   NODE_ENV: "test",
   // Nothing listens here: the SDK never gets to export (no span is created).

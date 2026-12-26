@@ -50,7 +50,7 @@ Todos são scripts reais do `package.json` (garantido por `test/infra/agents-md.
 |---|---|
 | Instalar | `pnpm install` |
 | Rodar a API em watch / build / produção | `pnpm dev` / `pnpm build` / `pnpm start` |
-| Subir infra `core` (Postgres, Mongo, Redis) / todos os profiles | `pnpm infra:up` / `pnpm infra:up:full` |
+| Subir infra `core` + `messaging` (Postgres, Mongo, Redis, Redpanda) / todos os profiles | `pnpm infra:up` / `pnpm infra:up:full` |
 | Parar infra (mantém volumes) / parar e **apagar** volumes | `pnpm infra:down` / `pnpm infra:reset` |
 | Prisma: gerar client / nova migration (dev) / aplicar migrations (CI, produção) | `pnpm db:generate` / `pnpm db:migrate` / `pnpm db:deploy` |
 | Lint + format (checar / corrigir / só formatar) | `pnpm lint` / `pnpm lint:fix` / `pnpm format` |
@@ -62,7 +62,7 @@ Todos são scripts reais do `package.json` (garantido por `test/infra/agents-md.
 | Inicializar um novo projeto a partir do boilerplate (ADR-0012) | `pnpm init:project --name <slug>` |
 | Rodar hooks manualmente | `pnpm lefthook run pre-commit` / `pnpm lefthook run pre-push` · `echo "msg" \| pnpm commitlint` |
 
-`test:int` e `test:e2e` exigem `pnpm infra:up` (o CI faz o mesmo com o profile `core`).
+`test:int` e `test:e2e` exigem `pnpm infra:up` (o CI faz o mesmo: profiles `core` + `messaging`). Só os testes que chamam `isolateKafkaTopics()` usam o Kafka; o resto roda só com `core`.
 
 ## Armadilhas conhecidas
 

@@ -26,6 +26,7 @@ const RULES = [
   "no-cross-module",
   "core-framework-free",
   "integrations-isolated",
+  "kafka-client-isolated",
   "no-circular",
 ] as const;
 
@@ -42,6 +43,8 @@ const INFRA_REPO = `${ALPHA}/infra/persistence/prisma-alpha.repository.ts`;
 const CONTROLLER = `${ALPHA}/presentation/http/alpha.controller.ts`;
 const ALPHA_MODULE = `${ALPHA}/alpha.module.ts`;
 const CORE_FW = "src/shared/core/framework-coupled.ts";
+const KAFKA_OUTSIDE_MESSAGING = "src/shared/infra/cache/kafka-coupled.cache.ts";
+const KAFKA = "@confluentinc/kafka-javascript";
 
 const DRIVERS = [
   "@confluentinc/kafka-javascript",
@@ -86,6 +89,12 @@ const EXPECTED_VIOLATIONS: [RuleName, string, string][] = [
     ALPHA_MODULE,
     "src/integrations/payment/providers/stripe/stripe-payment.adapter.ts",
   ],
+
+  // ADR-0004: the Kafka client only inside src/shared/infra/messaging/
+  // (src/shared/infra/messaging/kafka/kafka-client.ts is the allowed import).
+  ["kafka-client-isolated", KAFKA_OUTSIDE_MESSAGING, KAFKA],
+  ["kafka-client-isolated", DOMAIN_DRIVERS, KAFKA],
+  ["kafka-client-isolated", APP_DRIVERS, KAFKA],
 
   ["no-circular", "src/shared/core/cycle-a.ts", "src/shared/core/cycle-b.ts"],
 ];

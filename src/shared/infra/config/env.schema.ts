@@ -41,6 +41,7 @@ const DEFAULT_HEALTH_CHECK_TIMEOUT_MS = 1000;
 const DEFAULT_RATE_LIMIT_LIMIT = 100;
 const DEFAULT_RATE_LIMIT_TTL_MS = 60_000;
 const DEFAULT_RATE_LIMIT_ORG_RPM = 600;
+const DEFAULT_KAFKA_TOPIC_PARTITIONS = 3;
 
 /** Kebab-case project slug (ADR-0012), e.g. `acme-cloud`. */
 const SLUG_PATTERN = /^[a-z][a-z0-9-]*$/u;
@@ -49,6 +50,10 @@ const POSTGRES_PROTOCOL = /^postgres(?:ql)?$/u;
 const REDIS_PROTOCOL = /^rediss?$/u;
 /** Zero or more `segment:` groups, e.g. `staging:` or `test:3:0f9c…:`. */
 const REDIS_KEY_NAMESPACE_PATTERN = /^(?:[a-z0-9_-]+:)*$/u;
+/** `host:port` of one Kafka bootstrap broker, e.g. `localhost:9092`. */
+const KAFKA_BROKER_PATTERN = /^[A-Za-z0-9.-]+:\d{1,5}$/u;
+/** Characters Kafka accepts in a topic name (T4.01a), e.g. `test.3.0f9c….`. */
+const KAFKA_TOPIC_PREFIX_PATTERN = /^[A-Za-z0-9._-]*$/u;
 /**
  * Prefix check instead of `z.url()`: the WHATWG URL parser rejects valid
  * multi-host replica set URIs such as `mongodb://h1:27017,h2:27017/db`.
@@ -80,6 +85,37 @@ export const envSchema = z
       .int()
       .positive()
       .default(DEFAULT_HEALTH_CHECK_TIMEOUT_MS),
+    /** Bootstrap brokers of any Kafka API compatible cluster (ADR-0021). */
+    KAFKA_BROKERS: commaSeparated(z.string().regex(KAFKA_BROKER_PATTERN)).pipe(
+      z.array(z.string()).min(1)
+    ),
+    /** Defaults to `APP_SLUG` (ADR-0012). */
+    KAFKA_CLIENT_ID: z.string().trim().min(1).optional(),
+    /**
+     * Creates the missing topics (and their `.dlq`) on boot (T4.01a, called by
+     * T4.02). Disable only where topics are managed out of band.
+     */
+    KAFKA_ENSURE_TOPICS_ON_BOOT: z.stringbool().default(true),
+    /** Partitions of each topic `KafkaTopicAdmin.ensureTopics` creates. */
+    KAFKA_TOPIC_PARTITIONS: z.coerce
+      .number()
+      .int()
+      .positive()
+      .default(DEFAULT_KAFKA_TOPIC_PARTITIONS),
+    /**
+     * Prefix of every physical topic name (`KafkaTopicNaming`): separates
+     * environments sharing one cluster and isolates test files.
+     */
+    KAFKA_TOPIC_PREFIX: z
+      .string()
+      .regex(KAFKA_TOPIC_PREFIX_PATTERN)
+      .default(""),
+    /** Replication factor of each topic `ensureTopics` creates. */
+    KAFKA_TOPIC_REPLICATION_FACTOR: z.coerce
+      .number()
+      .int()
+      .positive()
+      .default(1),
     LOG_LEVEL: z.enum(LOG_LEVELS).optional(),
     LOG_READ_SAMPLE_RATE: z.coerce.number().min(0).max(1).default(1),
     LOG_SLOW_THRESHOLD_MS: z.coerce
@@ -132,6 +168,7 @@ export const envSchema = z
   .transform(
     ({
       API_DOCS_ENABLED,
+      KAFKA_CLIENT_ID,
       LOG_LEVEL,
       OTEL_LOGS_EXPORTER,
       OTEL_SERVICE_NAME,
@@ -139,6 +176,7 @@ export const envSchema = z
     }) => ({
       ...env,
       API_DOCS_ENABLED: API_DOCS_ENABLED ?? env.NODE_ENV !== "production",
+      KAFKA_CLIENT_ID: KAFKA_CLIENT_ID ?? env.APP_SLUG,
       LOG_LEVEL: LOG_LEVEL ?? DEFAULT_LOG_LEVEL[env.NODE_ENV],
       OTEL_LOGS_EXPORTER:
         OTEL_LOGS_EXPORTER ?? DEFAULT_OTEL_LOGS_EXPORTER[env.NODE_ENV],

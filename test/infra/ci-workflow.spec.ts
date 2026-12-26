@@ -12,6 +12,9 @@ import { describe, expect, it } from "vitest";
 
 // Vitest runs from the repository root (where vitest.config.mts lives).
 const ROOT = process.cwd();
+const PACKAGE_JSON = JSON.parse(
+  readFileSync(resolve(ROOT, "package.json"), "utf8")
+) as { scripts: Record<string, string> };
 const WORKFLOW = readFileSync(
   resolve(ROOT, ".github/workflows/ci.yml"),
   "utf8"
@@ -42,6 +45,9 @@ const MONGO_PATCH_ONLY =
 const NESTJS_GROUP =
   /^ {6}nestjs:\s*\n\s+patterns: \[ "@nestjs\/\*", "fastify", "@fastify\/\*" \]/mu;
 const CATCH_ALL_NPM_GROUP = /^ {6}npm:\s*\n\s+patterns: \[ "\*" \]/mu;
+const INFRA_PROFILES = /--profile core --profile messaging\b/u;
+const DUMP_INFRA_LOGS =
+  /name: Dump infra logs\s*\n\s+if: failure\(\)\s*\n\s+run: \|\s*\n(?<script>(?:\s{10}.+\n?)+)/u;
 const runs = (command: string) =>
   new RegExp(`run:\\s*pnpm ${command}\\s*$`, "mu");
 
@@ -92,7 +98,22 @@ describe(".github/workflows/ci.yml", () => {
     expect(verify).toMatch(runs("verify"));
   });
 
-  it("integration runs after verify against the compose `core` profile", () => {
+  it("integration starts the `core` and `messaging` profiles (T4.01a)", () => {
+    // `pnpm infra:up` is the CI step and the local command alike.
+    expect(PACKAGE_JSON.scripts["infra:up"]).toMatch(INFRA_PROFILES);
+  });
+
+  it("integration dumps the logs of the same profiles it started", () => {
+    const script = DUMP_INFRA_LOGS.exec(integration)?.groups?.script ?? "";
+    const commands = script.trim().split("\n");
+
+    expect(commands).toHaveLength(2);
+    for (const command of commands) {
+      expect(command).toMatch(INFRA_PROFILES);
+    }
+  });
+
+  it("integration runs after verify against the compose profiles", () => {
     expect(integration).toMatch(NEEDS_VERIFY);
     expect(integration).toMatch(runs("infra:up"));
     expect(integration).toMatch(runs("test:int"));

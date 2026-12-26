@@ -1,4 +1,4 @@
-// Packages imported by the fixtures on purpose but not installed in the repo.
+// Packages imported by the fixtures on purpose (most are not installed in the repo).
 // These minimal ambient declarations only keep the editor quiet: dependency-cruiser
 // still sees the imports as unresolved specifiers, which the ADR-0010 rules match by name.
 declare module "@confluentinc/kafka-javascript" {

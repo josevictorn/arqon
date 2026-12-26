@@ -37,7 +37,7 @@ Requisitos: Docker com Compose v2 e ~4 GB de RAM livres para o profile `full`. O
 
 ```bash
 cp .env.example .env     # opcional: sem .env os defaults do compose são usados
-pnpm infra:up            # profile core (postgres, mongodb, redis)
+pnpm infra:up            # profiles core + messaging (postgres, mongodb, redis, redpanda)
 pnpm infra:up:full       # todos os profiles
 pnpm infra:down          # para tudo, mantendo os volumes
 pnpm infra:reset         # para tudo e APAGA os volumes (dados locais)

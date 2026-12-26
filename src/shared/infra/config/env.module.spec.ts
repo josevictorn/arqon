@@ -10,6 +10,7 @@ const VALID = {
   APP_SLUG: "acme-cloud",
   CORS_ORIGINS: "http://a.test,http://b.test",
   DATABASE_URL: "postgresql://user:pass@localhost:5432/acme",
+  KAFKA_BROKERS: "localhost:9092",
   LOG_LEVEL: "silent",
   MONGODB_URI: "mongodb://localhost:27017/acme",
   NODE_ENV: "test",
