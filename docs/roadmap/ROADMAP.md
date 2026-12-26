@@ -100,7 +100,7 @@ flowchart LR
 
 | ID | Task | Depende de | ADRs | Status |
 |---|---|---|---|---|
-| [T4.01a](./tasks/T4.01a-kafka-producer-admin.md) | Kafka: producer idempotente atrás de `EventBusGateway`, admin de tópicos (`ensureTopics` + `.dlq`), `KAFKA_TOPIC_PREFIX` (isolamento por arquivo nos testes) + CI com `messaging` | F3 | 0004, 0011, 0012, 0021 | 📝 |
+| [T4.01a](./tasks/T4.01a-kafka-producer-admin.md) | Kafka: producer idempotente atrás de `EventBusGateway`, admin de tópicos (`ensureTopics` + `.dlq`), `KAFKA_TOPIC_PREFIX` (isolamento por arquivo nos testes) + CI com `messaging` | F3 | 0004, 0011, 0012, 0021 | ✅ |
 | [T4.01b](./tasks/T4.01b-kafka-consumer-health.md) | Kafka: consumer atrás de `EventConsumerGateway` (commit manual após o handler, `stop()` gracioso) + `KafkaHealthIndicator` | T4.01a | 0004, 0008, 0033 | 📝 |
 | [T4.02](./tasks/T4.02-schema-registry.md) | Schema Registry: `IntegrationEventContractsModule.forFeature`, registro `BACKWARD` no boot, serialização com *framing* Confluent + snapshot de JSON Schema por `(eventName, schemaVersion)` + histórico `BACKWARD` | T4.01a, T2.05 | 0004, 0020, 0021, 0023, 0024 | 📝 |
 | [T4.03a](./tasks/T4.03a-worker-entrypoint.md) | Entrypoint de worker (`main.worker.ts`, `WorkersModule`, probes + `/metrics` em `WORKER_PORT`) + `RUN_WORKERS_IN_API` | T4.01b, T4.02 | 0006, 0007, 0012, 0013, 0033 | 📝 |
