@@ -1,6 +1,6 @@
 # arqon-boilerplate
 
-Boilerplate SaaS enterprise em **NestJS + Fastify** com DDD, Clean/Hexagonal Architecture e CQRS poliglota (PostgreSQL → Outbox → Kafka → MongoDB), construído e evoluído com agentes de IA.
+Boilerplate SaaS enterprise em **NestJS + Fastify** com DDD, Clean/Hexagonal Architecture e CQRS poliglota (PostgreSQL → Outbox → fila de entregas no PostgreSQL → MongoDB), construído e evoluído com agentes de IA.
 
 > 🚧 Em construção. Fase atual e próximos passos: [ROADMAP](./docs/roadmap/ROADMAP.md).
 
@@ -37,13 +37,13 @@ Requisitos: Docker com Compose v2 e ~4 GB de RAM livres para o profile `full`. O
 
 ```bash
 cp .env.example .env     # opcional: sem .env os defaults do compose são usados
-pnpm infra:up            # profiles core + messaging (postgres, mongodb, redis, redpanda)
+pnpm infra:up            # profile core (postgres, mongodb, redis)
 pnpm infra:up:full       # todos os profiles
 pnpm infra:down          # para tudo, mantendo os volumes
 pnpm infra:reset         # para tudo e APAGA os volumes (dados locais)
 pnpm db:deploy           # aplica as migrations Prisma (owner, DATABASE_MIGRATION_URL)
 
-docker compose --profile messaging up -d --wait   # um profile específico
+docker compose --profile mail-storage up -d --wait   # um profile específico
 ```
 
 | Profile | Serviço | Porta(s) no host | UI / uso |
@@ -51,15 +51,13 @@ docker compose --profile messaging up -d --wait   # um profile específico
 | `core` | PostgreSQL 17 | `5432` | owner/migrations `postgres` / `postgres` · app `arqon_app` / `app` |
 | `core` | MongoDB 8 (replica set `rs0`, 1 nó) | `27017` | `mongodb://localhost:27017/?directConnection=true` |
 | `core` | Valkey 8 (Redis) | `6379` | — |
-| `messaging` | Redpanda (Kafka API + Schema Registry) | `9092` (Kafka), `8081` (Schema Registry) | — |
-| `messaging` | Redpanda Console | `8080` | <http://localhost:8080> |
 | `mail-storage` | Mailpit | `1025` (SMTP), `8025` (UI) | <http://localhost:8025> |
 | `mail-storage` | RustFS (S3) | `9000` (API), `9001` (console) | <http://localhost:9001/rustfs/console/> · `rustfsadmin` / `rustfsadmin` |
 | `observability` | `grafana/otel-lgtm` | `3001` (Grafana), `4317` (OTLP gRPC), `4318` (OTLP HTTP) | <http://localhost:3001> · `admin` / `admin` · dashboard *Application → APM overview* |
 
 - O nome do projeto Docker vem de `APP_SLUG` (containers e volumes ficam prefixados), e todas as portas do host podem ser trocadas pelas variáveis `*_PORT` do `.env`, permitindo rodar vários projetos derivados do boilerplate ao mesmo tempo ([ADR-0012](./docs/decisions/0012-inicializacao-de-novos-projetos.md)).
 - O bucket `S3_BUCKET` é criado automaticamente pelo healthcheck do `rustfs` ([`docker/storage/ensure-bucket.sh`](./docker/storage/ensure-bucket.sh)): o serviço só fica `healthy` quando o bucket existe.
-- Containers de outros serviços falam com o Kafka em `redpanda:29092`; a aplicação no host usa `localhost:9092`.
+- Não há broker: os Integration Events são entregues por uma fila no próprio PostgreSQL ([ADR-0039](./docs/decisions/0039-entrega-de-integration-events-por-fila-no-postgres.md)). Quem tinha o Redpanda de antes da T4.08 pode apagar o volume órfão: `docker volume rm <APP_SLUG>_redpanda-data`.
 - O PostgreSQL tem dois papéis ([ADR-0031](./docs/decisions/0031-papel-de-runtime-postgres-sem-bypassrls.md)): o owner (`POSTGRES_USER`) só roda migrations via `DATABASE_MIGRATION_URL`; a aplicação e os testes conectam com `POSTGRES_APP_USER` (`NOSUPERUSER NOBYPASSRLS`, só DML) via `DATABASE_URL`, para que o RLS valha. O papel é criado por [`docker/postgres/init-app-role.sh`](./docker/postgres/init-app-role.sh).
 
 #### Troubleshooting

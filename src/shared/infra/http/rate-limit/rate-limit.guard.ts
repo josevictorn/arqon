@@ -77,7 +77,7 @@ export class RateLimitGuard extends ThrottlerGuard {
     super(options, storage, reflector);
   }
 
-  /** Only HTTP: Kafka consumers and jobs are not rate limited here. */
+  /** Only HTTP: event consumers and jobs are not rate limited here. */
   protected override shouldSkip(context: ExecutionContext): Promise<boolean> {
     return Promise.resolve(context.getType() !== "http");
   }

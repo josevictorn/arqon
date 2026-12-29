@@ -13,7 +13,7 @@ export interface IntegrationEventContractDefinition<
   TName extends EventName,
   TPayload extends z.ZodObject,
 > {
-  /** `<context>.<aggregate>.<action>.v<N>`; also the Kafka topic. */
+  /** `<context>.<aggregate>.<action>.v<N>`. */
   readonly eventName: TName;
   /** Only JSON-serializable types (dates as ISO 8601 strings), ADR-0020. */
   readonly payloadSchema: TPayload;
@@ -46,7 +46,7 @@ export interface IntegrationEventContract<
   /** Full envelope: source of the JSON Schema registered by T4.02 (ADR-0020). */
   readonly envelopeSchema: IntegrationEventEnvelopeSchema<TName, TPayload>;
   readonly eventName: TName;
-  /** Validates an untrusted envelope (e.g. a Kafka message); never throws. */
+  /** Validates an untrusted envelope (e.g. a delivered event); never throws. */
   readonly parse: (
     input: unknown
   ) => Either<z.ZodError, IntegrationEventEnvelope<z.output<TPayload>>>;

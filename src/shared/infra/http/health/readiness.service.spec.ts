@@ -95,22 +95,22 @@ describe("ReadinessService", () => {
       new StubIndicator("postgres", () => Promise.reject(new DriverError())),
       new StubIndicator("mongodb", never),
       new StubIndicator("redis", async () => undefined),
-      new StubIndicator("kafka", () => Promise.reject("boom"))
+      new StubIndicator("smtp", () => Promise.reject("boom"))
     );
 
     const report = await moduleRef.get(ReadinessService).check();
 
     expect(report).toEqual({
       checks: {
-        kafka: "down",
         mongodb: "down",
         postgres: "down",
         redis: "up",
+        smtp: "down",
       },
       failures: {
-        kafka: "unknown",
         mongodb: "timeout",
         postgres: "DriverError",
+        smtp: "unknown",
       },
       status: "error",
     });

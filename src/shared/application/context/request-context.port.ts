@@ -1,7 +1,7 @@
 import type { EventActorMetadata } from "@/shared/core/events/integration-event";
 
 /**
- * Who and what the current unit of work (HTTP request, Kafka message, job)
+ * Who and what the current unit of work (HTTP request, event delivery, job)
  * runs for. Only source of `correlationId`, `tenantId` and `actor` for the
  * Integration Event envelope (ADR-0019) and the canonical log (ADR-0013).
  */
