@@ -11,6 +11,26 @@ const alias = {
   "@/test": resolve(root, "test"),
 };
 
+/**
+ * What `vi.useFakeTimers()` fakes: timers and `Date` only (Vitest <= 3 default).
+ * Vitest >= 4 also fakes `process.hrtime` and `performance` by default; the
+ * event loop utilization interval of `collectDefaultMetrics` (one per
+ * `MetricsRegistry`, never cleared) then measures `uptime - 0` after the fake
+ * window and calls `observe` ~uptime/100ms times: `test:cov` spins for minutes.
+ * Guarded by `test/infra/fake-timers.spec.ts`.
+ */
+const FAKE_TIMERS = {
+  toFake: [
+    "setTimeout",
+    "clearTimeout",
+    "setInterval",
+    "clearInterval",
+    "setImmediate",
+    "clearImmediate",
+    "Date",
+  ],
+} as const;
+
 const createProject = (
   name: string,
   include: string[],
@@ -22,6 +42,7 @@ const createProject = (
   resolve: { alias },
   test: {
     environment: "node" as const,
+    fakeTimers: { toFake: [...FAKE_TIMERS.toFake] },
     globals: false,
     include,
     name,
