@@ -1,6 +1,6 @@
 # ADR-0004: Cliente Kafka para Node.js
 
-- **Status:** Aceito
+- **Status:** Substituído por [ADR-0039](./0039-entrega-de-integration-events-por-fila-no-postgres.md)
 - **Data:** 2026-10-31
 - **Decisores:** José Victor
 - **Tasks relacionadas:** T4.01, T4.02, T1.06

@@ -1,6 +1,6 @@
 # ADR-0036: Garantir a ordem por agregado no Outbox Relay e guardar a versão por agregado nos projectors
 
-- **Status:** Aceito
+- **Status:** Substituído por [ADR-0039](./0039-entrega-de-integration-events-por-fila-no-postgres.md) (ordem por `ordering_key` no claim da entrega; sem guarda `>=` nem tombstone)
 - **Data:** 2026-12-22
 - **Aceito em:** 2026-12-23
 - **Decisores:** José Victor

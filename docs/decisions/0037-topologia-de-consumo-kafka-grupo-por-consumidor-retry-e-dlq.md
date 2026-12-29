@@ -1,6 +1,6 @@
 # ADR-0037: Usar um consumer group por consumidor, retry em processo e DLQ por tópico
 
-- **Status:** Aceito
+- **Status:** Substituído por [ADR-0039](./0039-entrega-de-integration-events-por-fila-no-postgres.md) (sem consumer groups nem `.dlq`; retry com backoff e `FAILED` na fila do PostgreSQL)
 - **Data:** 2026-12-22
 - **Aceito em:** 2026-12-23
 - **Decisores:** José Victor

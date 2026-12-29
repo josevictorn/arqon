@@ -1,5 +1,7 @@
 > Extraído do blueprint original. Decisões que alteram este conteúdo vivem em [docs/decisions](../decisions/README.md) — **um ADR aceito prevalece sobre este texto**.
 
+> ⚠️ **Mensageria substituída pelo [ADR-0039](../decisions/0039-entrega-de-integration-events-por-fila-no-postgres.md) (2026-12-29):** os Integration Events são entregues por uma fila no PostgreSQL (`event_deliveries`), sem Kafka, Schema Registry, consumer groups nem `.dlq`; os projectors releem o estado (`StateProjector` / `AppendProjector`). Onde este texto falar de Kafka, relay ou deduplicação de consumidores, vale o ADR. A reescrita deste doc é a T4.07b.
+
 # 4. Anatomia Interna de Cada Módulo de Negócio (`src/modules/<contexto>`)
 
 Todo módulo dentro de `src/modules/` segue exatamente a mesma estrutura interna previsível, separando fisicamente o lado de escrita (**PostgreSQL/Prisma**) do lado de leitura (**MongoDB Views**):

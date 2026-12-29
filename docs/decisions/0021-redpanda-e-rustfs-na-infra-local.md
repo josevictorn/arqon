@@ -1,6 +1,6 @@
 # ADR-0021: Usar Redpanda (mensageria) e RustFS (object storage) na infraestrutura local
 
-- **Status:** Aceito
+- **Status:** Aceito — parcialmente substituído por [ADR-0039](./0039-entrega-de-integration-events-por-fila-no-postgres.md) (sai o Redpanda; o RustFS fica)
 - **Data:** 2026-11-02
 - **Decisores:** José Victor
 - **Tasks relacionadas:** T1.06, T1.07, T4.01, T4.02

@@ -1,6 +1,6 @@
 # ADR-0030: Definir o contrato do `UnitOfWork` (obrigatoriedade, `Left`, versão otimista, Integration Events e aninhamento)
 
-- **Status:** Aceito
+- **Status:** Aceito — complementado por [ADR-0039](./0039-entrega-de-integration-events-por-fila-no-postgres.md) (fan-out de entregas no fechamento da transação; o handler se junta à transação da entrega)
 - **Data:** 2026-11-28
 - **Decisores:** José Victor
 - **Tasks relacionadas:** T3.05c, T3.11, F6+ (repositórios de módulo)

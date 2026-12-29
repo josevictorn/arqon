@@ -5,7 +5,7 @@ Ele é curto de propósito; os detalhes ficam nos links.
 
 ## O projeto
 
-Boilerplate SaaS em **NestJS + Fastify** com DDD, Clean/Hexagonal Architecture e **CQRS poliglota**: escrita em PostgreSQL (Prisma) + Outbox → Kafka → Projectors → leitura em MongoDB. Visão geral: [ARCHITECTURE.md](./ARCHITECTURE.md).
+Boilerplate SaaS em **NestJS + Fastify** com DDD, Clean/Hexagonal Architecture e **CQRS poliglota**: escrita em PostgreSQL (Prisma) + Outbox → fila de entregas no próprio PostgreSQL → Projectors → leitura em MongoDB (ADR-0039). Visão geral: [ARCHITECTURE.md](./ARCHITECTURE.md).
 
 ## Como trabalhar (obrigatório)
 
@@ -26,17 +26,17 @@ Boilerplate SaaS em **NestJS + Fastify** com DDD, Clean/Hexagonal Architecture e
 - `application/` depende só de `domain/` e de contratos (abstract classes). Nunca de `infra/` ou `presentation/`.
 - Um módulo **nunca** importa arquivos de outro módulo. Comunicação só via `src/shared/contracts` (Facades e Integration Events).
 - Use cases retornam `Either<DomainError, T>`; não lançam exceção para erro de negócio esperado. Controllers convertem com `unwrapOrThrow(result)` e retornam o DTO de sucesso; erros HTTP saem só pelo `GlobalDomainExceptionFilter` em Problem Details (ADR-0029); a única exceção são os probes `/health/*` (ADR-0033).
-- Commands escrevem no Postgres via `UnitOfWork` + Outbox. Queries leem **só** do MongoDB/Redis. Ninguém publica no Kafka diretamente.
-- Todo projector/consumer é idempotente (ver ADR-0008). Ordem por agregado: o relay publica no máximo um evento por agregado de cada vez; o projector usa a guarda `>=` por agregado do `BaseProjector` e remove por tombstone, nunca `deleteOne` (ADR-0036). Um consumer group por consumidor (`<APP_SLUG>.<consumerName>`), retry em processo e falha final em `<topic>.dlq`; nunca tópicos `.retry.N` (ADR-0037).
+- Commands escrevem no Postgres via `UnitOfWork` + Outbox. Queries leem **só** do MongoDB/Redis. Integration Event só nasce por `uow.addIntegrationEvent`; ninguém lê nem grava `event_deliveries` fora de `src/shared/infra/messaging/` e do `PrismaUnitOfWork` (ADR-0039).
+- Consumidores são idempotentes por construção (ADR-0039). Subscriber faz efeitos no Postgres só via `UnitOfWork`, na transação da entrega (sem `processed_events`). Projector de view estende `StateProjector` (relê o estado da chave e faz `replaceOne`/`deleteOne`; `orderingKey` = chave do documento); projector de log estende `AppendProjector` (`_id = eventId`). Nunca `$inc`/`$set` parcial derivado do payload. Consumidor = `@IntegrationEventConsumer({ name: "<ctx>.<nome>" })`, nome persistido; falha final = entrega `FAILED`.
 - Toda chamada externa fica em `src/integrations/` atrás de Gateway + ACL + policy de resiliência.
 - IDs de entidades, agregados e eventos são **UUIDv7 gerados no domínio** (`UniqueEntityID`); nunca `autoincrement`, `uuid()` do banco ou UUIDv4 (ADR-0014).
 - JWT só com **EdDSA (Ed25519) via `jose`**, atrás de `TokenEncrypterGateway`; o refresh token é opaco, nunca JWT. Proibido `HS256`/`RS256` (ADR-0015).
 - O tenant ativo vem **por requisição** (`:orgId` ou header `X-Organization-Id`, validado no Redis pelo Guard); nunca do JWT nem do body (ADR-0016).
 - Isolamento multi-tenant em 3 camadas: Guard + CASL, `organizationId` explícito em todo `where` de repositório e PostgreSQL RLS via `set_config('app.current_tenant_id', …, true)` (equivale a `SET LOCAL`) aplicado pelo `UnitOfWork` (ADR-0017).
 - `IntegrationEvent` segue o envelope do ADR-0019; `eventId`, `tenantId`, `correlationId`, `traceparent` e `actor` são preenchidos via `AsyncLocalStorage`, nunca à mão.
-- Contratos de evento nascem em Zod (`defineIntegrationEventContract`) e são a fonte única do JSON Schema no Schema Registry; mudança não `BACKWARD` = nova versão do tópico (ADR-0020).
+- Contratos de evento nascem em Zod (`defineIntegrationEventContract`) e mudança incompatível = novo `.vN` no nome do evento; o snapshot de JSON Schema no repositório pega mudanças acidentais (ADR-0023, ADR-0039).
 - Erros de domínio têm `code` + `i18nKey`; nada de mensagens hardcoded. Toda chave existe em `en` **e** `pt-BR`.
-- Logs `info`/`warn`/`error` vivem **só nas fronteiras** (Canonical Log Lines em HTTP, Kafka e Circuit Breakers — ver ADR-0013). Em Use Cases, use apenas `LoggerPort.debug()` ou `LogContextPort.set()` (`src/shared/application/logging/`, ADR-0032). Proibido *log-and-rethrow* e stack trace em erros 4xx de negócio.
+- Logs `info`/`warn`/`error` vivem **só nas fronteiras** (Canonical Log Lines em HTTP, entregas de eventos e Circuit Breakers — ver ADR-0013 e ADR-0039). Em Use Cases, use apenas `LoggerPort.debug()` ou `LogContextPort.set()` (`src/shared/application/logging/`, ADR-0032). Proibido *log-and-rethrow* e stack trace em erros 4xx de negócio.
 - Nunca hardcode o nome do projeto (`arqon`) em `src/`; use variáveis de ambiente (`APP_NAME`, `APP_SLUG`) para permitir inicialização limpa de novos projetos (ver ADR-0012).
 - Proibido: `any` explícito, `console.log` em `src/`, `// @ts-ignore`, `biome-ignore` sem justificativa, desabilitar testes.
 - **Nunca faça `git commit` ou `git push`:** deixe todas as alterações na working tree para revisão e commit manual do humano.
@@ -72,6 +72,7 @@ Todos são scripts reais do `package.json` (garantido por `test/infra/agents-md.
 - **`test/architecture/fixtures/` viola as regras de propósito** (prova o `arch:check`) e é excluído de Biome, `tsc` e dependency-cruiser. Não "conserte" nem importe esses arquivos.
 - **MongoDB 8 não sobe em kernel Linux `6.19`–`7.0.13`** (Docker Desktop antigo). Veja "Troubleshooting" no [README](./README.md).
 - **OpenTelemetry só funciona por preload.** `pnpm start`/`pnpm dev` carregam `dist/instrumentation.js` com `--require` antes do `main`. Não mova a inicialização do SDK para o `main.ts` nem importe `@nestjs/core`, `fastify`, `mongodb`, `ioredis`, `@prisma/client` ou `pino` no grafo do `instrumentation.ts`: os spans somem em silêncio (`test/scripts/instrumentation-preload.spec.ts` barra).
+- **`LISTEN` não passa pelo Prisma nem pelo PgBouncer em modo *transaction*.** O worker de entregas escuta `outbox_new_event` numa conexão `pg` dedicada (`DATABASE_LISTEN_URL`) em `src/shared/infra/messaging/` (ADR-0039).
 - **Regras por pasta:** `src/shared/core`, `src/shared/infra`, `src/modules`, `src/integrations` e `test` têm `AGENTS.md` próprio (com symlinks `CLAUDE.md`/`GEMINI.md`). Leia o da pasta que vai editar.
 
 ## Onde está cada coisa

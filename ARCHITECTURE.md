@@ -1,5 +1,7 @@
 # SaaS Architecture Blueprint — NestJS Modular Clean Architecture & DDD
 
+> ⚠️ **Mensageria substituída pelo [ADR-0039](./docs/decisions/0039-entrega-de-integration-events-por-fila-no-postgres.md) (2026-12-29):** os Integration Events são entregues por uma fila no PostgreSQL (`event_deliveries`), sem Kafka, Schema Registry, consumer groups nem `.dlq`; os projectors releem o estado (`StateProjector` / `AppendProjector`). Onde este texto falar de Kafka, relay ou deduplicação de consumidores, vale o ADR. A reescrita deste doc é a T4.07b.
+
 > **Propósito:** guia arquitetural do **Boilerplate SaaS Enterprise em NestJS**, para uso tanto por desenvolvedores quanto por agentes de IA, seguindo **DDD**, **Clean Architecture**, **Hexagonal (Ports & Adapters)** e **SOLID**, com foco em **DX**, **resiliência** e **escalabilidade**.
 >
 > Este arquivo é o **índice**. O conteúdo foi dividido por tema em [`docs/architecture/`](./docs/architecture/) para que humanos e agentes carreguem só o que precisam. A versão original monolítica está no histórico do git (commit inicial).
