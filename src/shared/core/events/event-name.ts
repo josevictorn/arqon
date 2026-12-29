@@ -5,7 +5,7 @@ import { type Either, left, right } from "../logic/either";
  * `<context>.<aggregate>.<action>.v<N>`: each segment is `[a-z][a-z0-9_]*` and
  * `N` is an integer `>= 1` without leading zeros (`v0` and `v01` are invalid).
  *
- * The Integration Event name is also its Kafka topic (docs/events/catalog.md).
+ * Consumers subscribe by this name (docs/events/catalog.md).
  * This regex is the only definition of the convention: the Zod envelope schema
  * in `src/shared/contracts/events/` reuses it.
  */

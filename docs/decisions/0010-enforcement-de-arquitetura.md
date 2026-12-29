@@ -44,7 +44,7 @@ Regras obrigatórias:
 | `no-cross-module` | `src/modules/<A>/**` | `src/modules/<B>/**` (B ≠ A) |
 | `core-framework-free` | `src/shared/core/**` | `@nestjs/*` e qualquer lib de infra |
 | `integrations-isolated` | `src/modules/**` | `src/integrations/*/providers/**` (só contratos) |
-| `kafka-client-isolated` | `src/**`, exceto `src/shared/infra/messaging/**` | cliente Kafka (`@confluentinc/kafka-javascript`), regra 1 do [ADR-0004](./0004-cliente-kafka.md) (T4.01a) |
+| ~~`kafka-client-isolated`~~ | ~~`src/**`, exceto `src/shared/infra/messaging/**`~~ | ~~cliente Kafka~~: removida na T4.08 com o Kafka ([ADR-0039](./0039-entrega-de-integration-events-por-fila-no-postgres.md)) |
 | `no-circular` | `src/**` | ciclos |
 
 > [!NOTE]

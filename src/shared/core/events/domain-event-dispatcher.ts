@@ -42,7 +42,7 @@ export class DomainEventDispatcher<
    * registration order. Register in `onModuleInit`, never in a constructor.
    *
    * Handlers run inside the write transaction: they **must not** do external
-   * I/O (HTTP, Kafka, e-mail, storage) — use an Integration Event for that
+   * I/O (HTTP, e-mail, storage) — use an Integration Event for that
    * (ADR-0009, rule 3).
    */
   register<K extends keyof TEventMap & string>(

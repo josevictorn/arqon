@@ -8,8 +8,8 @@ import { ReadinessService } from "./readiness.service";
 
 /**
  * `GET /health/live` and `GET /health/ready` (T3.08c), with the indicators of
- * the core stores. Kafka (T4.01) registers its own `HealthIndicator` in its
- * module. Needs `EnvModule`, `LoggingModule` and the global store modules.
+ * the core stores. Another dependency registers its own `HealthIndicator` in
+ * its module. Needs `EnvModule`, `LoggingModule` and the global store modules.
  */
 @Module({
   controllers: [HealthController],

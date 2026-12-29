@@ -8,7 +8,6 @@
  */
 
 const ADR = "docs/decisions/0010-enforcement-de-arquitetura.md";
-const ADR_KAFKA = "docs/decisions/0004-cliente-kafka.md";
 
 // Matches both a resolved path (node_modules/.pnpm/.../node_modules/<pkg>/...)
 // and the raw specifier of a package that is not installed yet.
@@ -18,11 +17,10 @@ const NESTJS = npm("@nestjs/[^/]+");
 const PRISMA = npm("@prisma/[^/]+");
 const MONGODB = npm("mongodb", "mongoose");
 const REDIS = npm("ioredis");
-const KAFKA = npm("@confluentinc/kafka-javascript", "kafkajs");
 const ZOD = npm("zod");
 const FASTIFY = npm("fastify", "@fastify/[^/]+");
 
-const INFRA_LIBS = [PRISMA, MONGODB, REDIS, KAFKA];
+const INFRA_LIBS = [PRISMA, MONGODB, REDIS];
 
 /** @type {import('dependency-cruiser').IConfiguration} */
 module.exports = {
@@ -30,7 +28,7 @@ module.exports = {
     {
       comment:
         "domain-pure: domain/ is pure TypeScript and must not import frameworks (@nestjs), ORMs/drivers " +
-        "(@prisma, mongodb, ioredis, Kafka client), zod or the application/infra/presentation layers. " +
+        "(@prisma, mongodb, ioredis), zod or the application/infra/presentation layers. " +
         "Fix: move the I/O or framework code to application/ (behind an abstract class port) or infra/, " +
         "and keep validation in value objects returning Either. " +
         `See ADR-0010 (${ADR}).`,
@@ -49,8 +47,8 @@ module.exports = {
     {
       comment:
         "application-no-infra: application/ depends only on domain/ and contracts (abstract classes). " +
-        "It must not import infra/, presentation/ or persistence/messaging drivers (@prisma, mongodb, " +
-        "ioredis, Kafka client). Fix: declare an abstract class port in application/ and implement it " +
+        "It must not import infra/, presentation/ or persistence drivers (@prisma, mongodb, " +
+        "ioredis). Fix: declare an abstract class port in application/ and implement it " +
         "in infra/, binding it in the module. (@nestjs/common for @Injectable() is allowed.) " +
         `See ADR-0010 (${ADR}).`,
       from: { path: "^src/.*/application/" },
@@ -77,7 +75,7 @@ module.exports = {
     {
       comment:
         "core-framework-free: src/shared/core is framework-free and must not import @nestjs/* or any " +
-        "infrastructure library (@prisma, mongodb, ioredis, Kafka client, fastify). " +
+        "infrastructure library (@prisma, mongodb, ioredis, fastify). " +
         "Fix: keep only pure building blocks (Entity, ValueObject, Either, DomainError) in shared/core " +
         "and move framework-bound code to src/shared/infra. " +
         `See ADR-0010 (${ADR}).`,
@@ -98,21 +96,6 @@ module.exports = {
       name: "integrations-isolated",
       severity: "error",
       to: { path: "^src/integrations/[^/]+/providers/" },
-    },
-    {
-      comment:
-        "kafka-client-isolated: only src/shared/infra/messaging/ imports the Kafka client " +
-        "(@confluentinc/kafka-javascript). " +
-        "Fix: depend on the EventBusGateway port (src/shared/application/gateways) or on the " +
-        "providers of src/shared/infra/messaging/kafka (KafkaTopicAdmin, KafkaTopicNaming). " +
-        `See ADR-0004 (${ADR_KAFKA}) and ADR-0010 (${ADR}).`,
-      from: {
-        path: "^src/",
-        pathNot: "^src/shared/infra/messaging/",
-      },
-      name: "kafka-client-isolated",
-      severity: "error",
-      to: { path: KAFKA },
     },
     {
       comment:

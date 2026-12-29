@@ -1,6 +1,6 @@
 /**
  * Integration Event envelope (ADR-0019): the contract of every event that leaves
- * a module through the Outbox and Kafka.
+ * a module through the Outbox and the delivery queue (ADR-0039).
  *
  * Pure TypeScript on purpose (ADR-0024): `src/shared/core` never imports Zod.
  * The Zod schema of this envelope lives in
@@ -24,7 +24,7 @@ export interface EventActorMetadata {
 
 export interface IntegrationEventEnvelope<TPayload = unknown> {
   readonly actor: EventActorMetadata;
-  /** Kafka message key: keeps the order per aggregate. UUIDv7 (ADR-0014). */
+  /** Id of the aggregate that emitted the event. UUIDv7 (ADR-0014). */
   readonly aggregateId: string;
   /** Integer `>= 1`, used by projectors against out-of-order delivery. */
   readonly aggregateVersion: number;

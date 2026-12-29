@@ -87,7 +87,6 @@ const REQUIRED_ENV = {
     "SMTP_PORT",
     "MAIL_FROM",
   ],
-  messaging: ["KAFKA_BROKERS", "SCHEMA_REGISTRY_URL"],
   observability: [
     "LOG_LEVEL",
     "LOG_READ_SAMPLE_RATE",
@@ -109,7 +108,7 @@ const SECRETS = [
   "ASAAS_WEBHOOK_TOKEN",
 ] as const;
 
-const PROFILES = ["core", "messaging", "mail-storage", "observability"];
+const PROFILES = ["core", "mail-storage", "observability"];
 
 /** Splits the top-level `services:` block into `{ name, body }` chunks. */
 const parseServices = (compose: string) => {
@@ -168,7 +167,6 @@ describe("docker-compose.yml", () => {
         "postgres",
         "mongodb",
         "redis",
-        "redpanda",
         "mailpit",
         "rustfs",
         "otel-lgtm",

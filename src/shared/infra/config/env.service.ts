@@ -14,7 +14,6 @@ export class EnvService {
     this.env = Object.freeze({
       ...env,
       CORS_ORIGINS: Object.freeze([...env.CORS_ORIGINS]),
-      KAFKA_BROKERS: Object.freeze([...env.KAFKA_BROKERS]),
     });
   }
 

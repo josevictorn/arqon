@@ -15,7 +15,7 @@
     "format": "biome format --write",
     "infra:down": "docker compose --profile full down",
     "infra:reset": "docker compose --profile full down --volumes --remove-orphans",
-    "infra:up": "docker compose --profile core --profile messaging up -d --wait",
+    "infra:up": "docker compose --profile core up -d --wait",
     "infra:up:full": "docker compose --profile full up -d --wait",
     "init:project": "node scripts/init-project.ts",
     "postinstall": "prisma generate",
@@ -32,7 +32,6 @@
     "verify": "pnpm lint && pnpm typecheck && pnpm arch:check && pnpm test:cov"
   },
   "dependencies": {
-    "@confluentinc/kafka-javascript": "1.11.1",
     "@fastify/helmet": "13.2.0",
     "@fastify/otel": "1.0.2",
     "@nestjs/common": "11.2.8",

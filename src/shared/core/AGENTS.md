@@ -3,7 +3,7 @@
 Base que todo `domain/` importa. Se quebrar aqui, quebra o sistema inteiro.
 
 ## Regras
-- Zero framework e zero infra: nada de `@nestjs/*`, `fastify`, Prisma, Mongo, Redis, Kafka (regra `core-framework-free` do `arch:check`).
+- Zero framework e zero infra: nada de `@nestjs/*`, `fastify`, Prisma, Mongo, Redis (regra `core-framework-free` do `arch:check`).
 - Zero `zod` em qualquer subpasta (ADR-0024): o envelope aqui é só tipo TS + `ACTOR_TYPES`; o schema Zod do envelope e o `defineIntegrationEventContract` ficam em `src/shared/contracts/events/`.
 - Só blocos genéricos: `Either`, `DomainError`, `UniqueEntityID`, `Entity`, `ValueObject`, `AggregateRoot`, `DomainEvent`, `WatchedList`, envelope de `IntegrationEvent`. Regra de negócio de um contexto vai para o módulo.
 - Domain Events ficam na instância do agregado e são entregues por um `DomainEventDispatcher` **de instância** (ADR-0025). Proibido registro estático (`DomainEvents.markAggregateForDispatch`, `static handlers`). Os handlers rodam com `await` **sequencial** (nunca `Promise.all`), e o `RegisteredHandler` usa *method signature* para a bivariância que dispensa cast: os dois `biome-ignore` em `domain-event-dispatcher.ts` são intencionais.

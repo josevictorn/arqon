@@ -30,7 +30,6 @@ const VALID: NodeJS.ProcessEnv = {
   APP_SLUG: "acme-cloud",
   CORS_ORIGINS: "http://localhost:5173",
   DATABASE_URL: "postgresql://user:pass@localhost:5432/acme",
-  KAFKA_BROKERS: "localhost:9092",
   MONGODB_URI: "mongodb://localhost:27017/acme?replicaSet=rs0",
   NODE_ENV: "production",
   OTEL_EXPORTER_OTLP_ENDPOINT: "http://localhost:4318",
@@ -85,14 +84,6 @@ describe("parseEnv", () => {
     ["API_DOCS_ENABLED", "sometimes"],
     ["MONGO_SYNC_INDEXES_ON_BOOT", "maybe"],
     ["OTEL_SDK_DISABLED", "maybe"],
-    ["KAFKA_BROKERS", " ; "],
-    ["KAFKA_BROKERS", "localhost"],
-    ["KAFKA_BROKERS", "kafka://localhost:9092"],
-    ["KAFKA_TOPIC_PREFIX", "test/1/"],
-    ["KAFKA_TOPIC_PREFIX", "with space."],
-    ["KAFKA_ENSURE_TOPICS_ON_BOOT", "maybe"],
-    ["KAFKA_TOPIC_PARTITIONS", "-3"],
-    ["KAFKA_TOPIC_REPLICATION_FACTOR", "1.5"],
   ])("rejects %s=%s naming the key, never the value", (key, value) => {
     const issues = issuesOf({ ...ENV_EXAMPLE, [key]: value });
 
@@ -108,7 +99,6 @@ describe("parseEnv", () => {
       "APP_SLUG",
       "CORS_ORIGINS",
       "DATABASE_URL",
-      "KAFKA_BROKERS",
       "MONGODB_URI",
       "OTEL_EXPORTER_OTLP_ENDPOINT",
       "REDIS_URL",
@@ -137,12 +127,6 @@ describe("parseEnv", () => {
       CORS_ORIGINS: ["http://localhost:5173"],
       DATABASE_URL: "postgresql://user:pass@localhost:5432/acme",
       HEALTH_CHECK_TIMEOUT_MS: 1000,
-      KAFKA_BROKERS: ["localhost:9092"],
-      KAFKA_CLIENT_ID: "acme-cloud",
-      KAFKA_ENSURE_TOPICS_ON_BOOT: true,
-      KAFKA_TOPIC_PARTITIONS: 3,
-      KAFKA_TOPIC_PREFIX: "",
-      KAFKA_TOPIC_REPLICATION_FACTOR: 1,
       LOG_LEVEL: "info",
       LOG_READ_SAMPLE_RATE: 1,
       LOG_SLOW_THRESHOLD_MS: 500,
@@ -173,55 +157,6 @@ describe("parseEnv", () => {
       );
     }
   );
-
-  it("splits and trims KAFKA_BROKERS", () => {
-    const result = parseEnv({
-      ...VALID,
-      KAFKA_BROKERS: "kafka-1:9092, kafka-2.internal:19092,",
-    });
-
-    expect(result.isRight() && result.value.KAFKA_BROKERS).toEqual([
-      "kafka-1:9092",
-      "kafka-2.internal:19092",
-    ]);
-  });
-
-  it.each(["", " , ", ","])(
-    "rejects KAFKA_BROKERS=%j without a broker",
-    (brokers) => {
-      const issues = issuesOf({ ...VALID, KAFKA_BROKERS: brokers });
-
-      expect(issues.map((issue) => issue.key)).toEqual(["KAFKA_BROKERS"]);
-    }
-  );
-
-  it("keeps an explicit KAFKA_CLIENT_ID instead of APP_SLUG", () => {
-    const result = parseEnv({ ...VALID, KAFKA_CLIENT_ID: "billing-relay" });
-
-    expect(result.isRight() && result.value.KAFKA_CLIENT_ID).toBe(
-      "billing-relay"
-    );
-  });
-
-  it.each(["staging.", "test.3.0f9c1d2e.", "Team_A-"])(
-    "accepts KAFKA_TOPIC_PREFIX=%s",
-    (prefix) => {
-      const result = parseEnv({ ...VALID, KAFKA_TOPIC_PREFIX: prefix });
-
-      expect(result.isRight() && result.value.KAFKA_TOPIC_PREFIX).toBe(prefix);
-    }
-  );
-
-  it.each([
-    ["true", true],
-    ["false", false],
-  ])("parses KAFKA_ENSURE_TOPICS_ON_BOOT=%s as a boolean", (raw, expected) => {
-    const result = parseEnv({ ...VALID, KAFKA_ENSURE_TOPICS_ON_BOOT: raw });
-
-    expect(result.isRight() && result.value.KAFKA_ENSURE_TOPICS_ON_BOOT).toBe(
-      expected
-    );
-  });
 
   it.each([
     ["true", true],

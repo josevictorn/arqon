@@ -4,7 +4,7 @@
  * `ReadinessService` discovers every instance at boot, no list to edit.
  */
 export abstract class HealthIndicator {
-  /** Key in `checks` (`postgres`, `kafka`...): unique, lowercase, stable. */
+  /** Key in `checks` (`postgres`, `mongodb`...): unique, lowercase, stable. */
   abstract readonly name: string;
 
   /**
