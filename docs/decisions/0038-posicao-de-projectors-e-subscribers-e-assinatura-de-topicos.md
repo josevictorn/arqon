@@ -1,6 +1,6 @@
 # ADR-0038: Definir a camada de projectors e subscribers e como eles assinam tópicos
 
-- **Status:** Aceito
+- **Status:** Aceito — complementado por [ADR-0039](./0039-entrega-de-integration-events-por-fila-no-postgres.md) (`StateProjector` / `AppendProjector` no lugar do `BaseProjector`; subscriber sem classe base)
 - **Data:** 2026-12-22
 - **Aceito em:** 2026-12-23
 - **Decisores:** José Victor

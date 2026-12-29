@@ -1,5 +1,7 @@
 > Extraído do blueprint original. Decisões que alteram este conteúdo vivem em [docs/decisions](../decisions/README.md) — **um ADR aceito prevalece sobre este texto** (ver [ADR-0003](../decisions/0003-runtime-versoes-e-package-manager.md) para as versões-base fixadas: Node.js 24 LTS, pnpm, NestJS 11.x, Zod 4 + nestjs-zod 5, Prisma 7.x, PostgreSQL 17, MongoDB 8.x, Redis 7.x / Valkey 8, Kafka 4.x KRaft).
 
+> ⚠️ **Mensageria substituída pelo [ADR-0039](../decisions/0039-entrega-de-integration-events-por-fila-no-postgres.md) (2026-12-29):** os Integration Events são entregues por uma fila no PostgreSQL (`event_deliveries`), sem Kafka, Schema Registry, consumer groups nem `.dlq`; os projectors releem o estado (`StateProjector` / `AppendProjector`). Onde este texto falar de Kafka, relay ou deduplicação de consumidores, vale o ADR. A reescrita deste doc é a T4.07b.
+
 # 2. Tech Stack & Bibliotecas Padronizadas
 
 | Categoria | Tecnologia / Biblioteca | Papel na Arquitetura |

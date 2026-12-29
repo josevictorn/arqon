@@ -1,5 +1,7 @@
 > Extraído do blueprint original. Decisões que alteram este conteúdo vivem em [docs/decisions](../decisions/README.md) — **um ADR aceito prevalece sobre este texto**.
 
+> ⚠️ **Mensageria substituída pelo [ADR-0039](../decisions/0039-entrega-de-integration-events-por-fila-no-postgres.md) (2026-12-29):** os Integration Events são entregues por uma fila no PostgreSQL (`event_deliveries`), sem Kafka, Schema Registry, consumer groups nem `.dlq`; os projectors releem o estado (`StateProjector` / `AppendProjector`). Onde este texto falar de Kafka, relay ou deduplicação de consumidores, vale o ADR. A reescrita deste doc é a T4.07b.
+
 # 1. Visão Geral e Princípios Inegociáveis
 
 1. **Modularidade por Bounded Context (Vertical Slices)**: O código não é dividido na raiz por camadas técnicas genéricas (`controllers/`, `services/`, `repositories/`), mas sim por **Módulos de Negócio independentes** (`src/modules/<contexto>`).

@@ -1,6 +1,6 @@
 # ADR-0020: Schema Registry com JSON Schema gerado a partir dos contratos Zod
 
-- **Status:** Aceito
+- **Status:** Substituído por [ADR-0039](./0039-entrega-de-integration-events-por-fila-no-postgres.md) (sem Schema Registry; teste de snapshot do JSON Schema)
 - **Data:** 2026-11-01
 - **Atualizado:** 2026-11-08 — errata: a regra 2 passa a citar a API do Zod 4 (`z.iso.datetime()`) no lugar da do Zod 3 (`z.string().datetime()`). A decisão não mudou.
 - **Decisores:** José Victor

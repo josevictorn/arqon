@@ -11,7 +11,7 @@ flowchart LR
   F0["F0 Docs e decisões"] --> F1["F1 Fundação e tooling"]
   F1 --> F2["F2 shared/core"]
   F2 --> F3["F3 shared/infra"]
-  F3 --> F4["F4 Mensageria e Outbox"]
+  F3 --> F4["F4 Eventos no PostgreSQL"]
   F3 --> F5["F5 Gateways e integrações"]
   F4 --> F6["F6 iam (referência)"]
   F5 --> F6
@@ -92,24 +92,26 @@ flowchart LR
 | [T3.10](./tasks/T3.10-resilience-module.md) | `ResilienceModule` + `ResilienceRegistry` (`cockatiel`) + `@Resilient` + métricas/logs de breaker + `503` | T3.08a, T3.08c | 0005, 0013, [0035](../decisions/0035-integracao-externa-indisponivel-responde-503.md) | ✅ |
 | [T3.11](./tasks/T3.11-test-infrastructure.md) | Infra de testes: e2e isolado por arquivo, `createTestApp`, fakes (`FakeUnitOfWork`, cache, lock) com testes de contrato e base de factories | T3.05c, T3.06, T3.07 | 0009, 0011, 0025 | ✅ |
 
-## F4 — Mensageria, Outbox e BaseProjector
+## F4 — Eventos no PostgreSQL, worker e projectors
 
-**Saída da fase:** teste e2e prova o pipeline Command fake → Outbox → Kafka → Projector → Mongo, com idempotência e DLQ.
+**Saída da fase:** teste e2e prova o pipeline Command → Outbox e entregas → worker → subscriber no Postgres (exatamente uma vez) e projector no Mongo (idempotente), com retry, `FAILED` e ordem por chave.
 
-> Detalhada em 2026-12-22. T4.01, T4.03, T4.04 e T4.05 foram quebradas em `a/b` para caber em PRs de até ~400 linhas. A partir da T4.01a, os testes que usam Kafka exigem o profile `messaging` (o CI passa a subi-lo). **ADRs do detalhamento, todos aceitos em 2026-12-23:** [0036](../decisions/0036-ordem-por-agregado-no-relay-e-nos-projectors.md) (ordem por agregado no relay + guarda de versão por agregado e tombstone nos projectors), [0037](../decisions/0037-topologia-de-consumo-kafka-grupo-por-consumidor-retry-e-dlq.md) (um consumer group por consumidor, retry em processo, DLQ e contexto `SYSTEM`) e [0038](../decisions/0038-posicao-de-projectors-e-subscribers-e-assinatura-de-topicos.md) (projector em `infra/`, subscriber em `application/`, assinatura por decorator). Nenhuma task da F4 está bloqueada por ADR.
+> Replanejada em 2026-12-29 pelo [ADR-0039](../decisions/0039-entrega-de-integration-events-por-fila-no-postgres.md): os Integration Events passam a ser entregues por uma fila no próprio PostgreSQL (`event_deliveries`), sem Kafka. A T4.01a fica como histórico e o código dela sai na T4.08; a T4.03a foi revisada. T4.01b, T4.02, T4.03b, T4.04a, T4.04b, T4.05a, T4.05b e T4.06 foram canceladas e os arquivos removidos (continuam no histórico do git). As tasks novas são detalhadas *just-in-time* com a skill [`detail-task`](../../.agents/skills/detail-task/SKILL.md). T4.08 e T4.09 podem andar em paralelo; T4.11b, T4.12 e T4.13 também, depois da T4.11a.
 
 | ID | Task | Depende de | ADRs | Status |
 |---|---|---|---|---|
 | [T4.01a](./tasks/T4.01a-kafka-producer-admin.md) | Kafka: producer idempotente atrás de `EventBusGateway`, admin de tópicos (`ensureTopics` + `.dlq`), `KAFKA_TOPIC_PREFIX` (isolamento por arquivo nos testes) + CI com `messaging` | F3 | 0004, 0011, 0012, 0021 | ✅ |
-| [T4.01b](./tasks/T4.01b-kafka-consumer-health.md) | Kafka: consumer atrás de `EventConsumerGateway` (commit manual após o handler, `stop()` gracioso) + `KafkaHealthIndicator` | T4.01a | 0004, 0008, 0033 | 📝 |
-| [T4.02](./tasks/T4.02-schema-registry.md) | Schema Registry: `IntegrationEventContractsModule.forFeature`, registro `BACKWARD` no boot, serialização com *framing* Confluent + snapshot de JSON Schema por `(eventName, schemaVersion)` + histórico `BACKWARD` | T4.01a, T2.05 | 0004, 0020, 0021, 0023, 0024 | 📝 |
-| [T4.03a](./tasks/T4.03a-worker-entrypoint.md) | Entrypoint de worker (`main.worker.ts`, `WorkersModule`, probes + `/metrics` em `WORKER_PORT`) + `RUN_WORKERS_IN_API` | T4.01b, T4.02 | 0006, 0007, 0012, 0013, 0033 | 📝 |
-| [T4.03b](./tasks/T4.03b-outbox-relay-worker.md) | `OutboxRelayWorker` (`LISTEN/NOTIFY` + fallback 60s, um evento por agregado em voo, retry → `FAILED`, limpeza) + span PRODUCER / `traceparent` | T4.03a, T4.02, T3.05c | 0006, 0007, 0013, 0019, [0036](../decisions/0036-ordem-por-agregado-no-relay-e-nos-projectors.md) | 📝 |
-| [T4.04a](./tasks/T4.04a-consumer-runtime.md) | Runtime de consumo: `@IntegrationEventConsumer` + `@OnIntegrationEvent`, grupo por consumidor, desserialização, `RequestContext` `SYSTEM`, span CONSUMER, linha canônica `kafka.event.*` | T4.01b, T4.02, T4.03a | 0006, 0013, 0017, 0019, 0032, [0037](../decisions/0037-topologia-de-consumo-kafka-grupo-por-consumidor-retry-e-dlq.md), [0038](../decisions/0038-posicao-de-projectors-e-subscribers-e-assinatura-de-topicos.md) | 📝 |
-| [T4.04b](./tasks/T4.04b-consumer-retry-dlq-metrics.md) | Pipeline de consumo: retry em processo com backoff + DLQ (`<topic>.dlq` + headers `dlq-*`) + métricas de consumo e lag | T4.04a | 0006, 0013, [0037](../decisions/0037-topologia-de-consumo-kafka-grupo-por-consumidor-retry-e-dlq.md) | 📝 |
-| [T4.05a](./tasks/T4.05a-base-projector.md) | `BaseProjector` (Mongo): `_processedEventIds` + guarda `>=` por agregado + tombstone, em um `updateOne` | T4.04a, T3.06 | 0008, 0013, [0036](../decisions/0036-ordem-por-agregado-no-relay-e-nos-projectors.md), [0038](../decisions/0038-posicao-de-projectors-e-subscribers-e-assinatura-de-topicos.md) | 📝 |
-| [T4.05b](./tasks/T4.05b-base-subscriber.md) | `BaseSubscriber` (PG): `processed_events` na mesma transação do efeito + `ProcessedEventsStore` com fake e suíte de contrato | T4.04a, T3.05c | 0008, 0017, 0030, 0031, [0037](../decisions/0037-topologia-de-consumo-kafka-grupo-por-consumidor-retry-e-dlq.md), [0038](../decisions/0038-posicao-de-projectors-e-subscribers-e-assinatura-de-topicos.md) | 📝 |
-| [T4.06](./tasks/T4.06-cqrs-pipeline-e2e.md) | Teste e2e do pipeline CQRS completo (idempotência + DLQ) com um módulo `example` descartável | T4.03b, T4.04b, T4.05a, T4.05b | 0007, 0008, 0019, 0030, 0036–0038 | 📝 |
+| T4.07a | Aceitar o ADR-0039: status e índice dos ADRs, `AGENTS.md` (raiz e pastas), ROADMAP da F4, tasks canceladas removidas, T4.03a revisada e notas nos docs de arquitetura | T4.01a | 0039 | 👀 |
+| T4.07b | Reescrever `04-cqrs-and-events.md` e atualizar os demais docs de arquitetura, `ARCHITECTURE.md`, `README.md`, catálogo de eventos, glossário, specs e PRDs dos módulos | T4.07a | 0039 | ☐ |
+| T4.08 | Remover o Kafka: código de `messaging/kafka/`, dependência, Redpanda e profile `messaging` no compose e no CI, `.env.example` e `EnvModule`, regra e fixtures do dependency-cruiser, `test/support/kafka.ts`, `EventBusGateway` e tabela de comandos do `AGENTS.md` | T4.07a | 0011, 0021, 0039 | ☐ |
+| T4.09 | Schema: enxugar `outbox_events` (sai o que era do relay; `topic` → `event_name`) e criar `event_deliveries` (migration, índices parciais, FK `RESTRICT`, grants do papel de runtime, sem RLS) | T4.07a | 0014, 0031, 0039 | ☐ |
+| T4.10 | Decorators `@IntegrationEventConsumer` / `@OnIntegrationEvent` (`orderingKey`), registro de consumidores com validação no boot e fan-out de entregas no `PrismaUnitOfWork`; `FakeUnitOfWork` registra as entregas | T4.09 | 0030, 0038, 0039 | ☐ |
+| [T4.03a](./tasks/T4.03a-worker-entrypoint.md) | Entrypoint de worker (`main.worker.ts`, `WorkersModule`, probes + `/metrics` em `WORKER_PORT`) + `RUN_WORKERS_IN_API` | T4.08 | 0006, 0012, 0013, 0033, 0039 | 📝 |
+| T4.11a | Núcleo do worker: claim com *lease* e ordem por chave (`SKIP LOCKED`), executor (`RequestContext` `SYSTEM`, validação do envelope, `UnitOfWork`, guarda do `DELETE`, timeout), backoff e `FAILED`, ronda + `drainEventDeliveries()` para testes | T4.10, T4.03a | 0017, 0019, 0030, 0039 | ☐ |
+| T4.11b | Despertar por `LISTEN/NOTIFY` (conexão `pg` dedicada, reconexão com backoff, esvaziamento ao reconectar), coalescência e encerramento gracioso | T4.11a | 0039 | ☐ |
+| T4.12 | Observabilidade e operação: linha canônica `event.delivery.*`, span CONSUMER, métricas da fila, limpeza do Outbox e script de redrive (`events:redrive`) | T4.11a | 0006, 0013, 0039 | ☐ |
+| T4.13 | `StateProjector` + `AppendProjector` (Mongo) e padrão de subscriber sem classe base | T4.11a, T3.06 | 0038, 0039 | ☐ |
+| T4.14 | Teste e2e do pipeline completo (exatamente uma vez, idempotência, `FAILED` e ordem) com um módulo `example` descartável | T4.11b, T4.12, T4.13 | 0030, 0039 | ☐ |
 
 ## F5 — Gateways compartilhados e integrações
 
@@ -137,9 +139,9 @@ flowchart LR
 | T6.05 | `RequestPasswordReset` + `ResetPassword` + `ChangePassword` (revogação seletiva de sessões) | T6.03 | — | ☐ |
 | T6.06 | Perfil e Avatar em 2 passos: `RequestAvatarUploadUrl` + `UpdateUserProfile` (`StorageGateway`) | T6.02 | — | ☐ |
 | T6.07 | Exclusão e Anonimização LGPD/GDPR (Grace period de 15 dias): `RequestAccountDeletion`, `CancelAccountDeletion`, `AnonymizeExpiredAccounts` | T6.03, T6.04 | — | ☐ |
-| T6.08 | `UserProfileProjector` + `GetUserProfileQuery` | T6.02 | 0008 | ☐ |
+| T6.08 | `UserProfileProjector` + `GetUserProfileQuery` | T6.02 | 0039 | ☐ |
 | T6.09 | `IamFacade` + contrato em `shared/contracts` | T6.02 | — | ☐ |
-| T6.10 | **Extrair skills + geradores** (create-module, create-command, create-query-projector, add-integration-event) e validar gerando um módulo dummy | T6.01–T6.09 | 0002 | ☐ |
+| T6.10 | **Extrair skills + geradores** (create-module, create-command, create-query-projector, add-integration-event) e validar gerando um módulo dummy | T6.01–T6.09 | 0002, 0039 | ☐ |
 
 ## F7 — Módulo `billing`
 
@@ -148,11 +150,11 @@ PRD: [billing/prd.md](../modules/billing/prd.md) · Spec: [billing/spec.md](../m
 | ID | Task | Depende de | ADRs | Status |
 |---|---|---|---|---|
 | T7.01 | Domínio: Catálogo declarativo `plans.catalog.ts` (`FREE` + `FLAT_RATE`), `Plan`, `Subscription`, `Invoice`, `Money`, `SubscriptionDomainFactory`, `SubscriptionPricingStrategy` e `ProrationCalculator` + RLS migrations | F6 | 0014, 0017, 0018 | ☐ |
-| T7.02 | Seed idempotente do catálogo de planos + `ListAvailablePlansQuery` (`GET /billing/plans`) + subscribers `OnOrganizationCreatedSubscriber` (assinatura `Free` local) e `OnOrganizationDeletedSubscriber` | T7.01 | 0008, 0018 | ☐ |
+| T7.02 | Seed idempotente do catálogo de planos + `ListAvailablePlansQuery` (`GET /billing/plans`) + subscribers `OnOrganizationCreatedSubscriber` (assinatura `Free` local) e `OnOrganizationDeletedSubscriber` | T7.01 | 0018, 0039 | ☐ |
 | T7.03 | `CreateCheckoutSessionCommand` (`PaymentGatewayFactory`: Stripe / Asaas) | T7.01, T5.04 | 0005 | ☐ |
 | T7.04 | `ChangeSubscriptionPlanCommand` (proteção de downgrade contra quota + pró-rata) + `CancelSubscriptionCommand` (`cancelAtPeriodEnd`) + `ReactivateSubscriptionCommand` | T7.02 | 0018 | ☐ |
 | T7.05 | `ProcessPaymentWebhookCommand` (assinatura criptográfica + idempotência `payment_webhook_events` + emissão de `billing.invoice.paid.v1`, `billing.invoice.payment_failed.v1` e `billing.subscription.updated.v1`) | T7.02, T5.05 | 0018 | ☐ |
-| T7.06 | `BillingOverviewProjector` + `GetBillingOverviewQuery` | T7.02 | 0008, 0018 | ☐ |
+| T7.06 | `BillingOverviewProjector` + `GetBillingOverviewQuery` | T7.02 | 0018, 0039 | ☐ |
 | T7.07 | `BillingFacade` (`checkFeatureQuota`, `hasFeatureFlag`, `getOrganizationRateLimitRpm` com cache Redis) | T7.02 | 0018 | ☐ |
 
 ## F8 — Módulo `tenancy`
@@ -164,10 +166,10 @@ PRD: [tenancy/prd.md](../modules/tenancy/prd.md) · Spec: [tenancy/spec.md](../m
 | T8.01 | Domínio: `Organization`, `Slug`, `Membership`, `OrganizationMemberList` (`WatchedList`), `Role`, `PermissionRule`, `Invite`, `RoleDomainFactory` (Owner + Member) + invariantes + RLS migrations | F7 | 0014, 0017 | ☐ |
 | T8.02 | `CreateOrganization` + `UpdateOrganization` (`requireMfa`) + `DeleteOrganization` | T8.01 | 0016, 0017 | ☐ |
 | T8.03 | Cargos customizados (`CreateCustomRole`, `UpdateRolePermissions`, `DeleteCustomRole` com bloqueio de cargo em uso) + invalidação de cache Redis | T8.02 | — | ☐ |
-| T8.04 | Membros: `AssignRolesToMember` + `TransferOwnership` + `RemoveMember` + `LeaveOrganization` + `OnUserAnonymizedSubscriber` | T8.02 | 0008 | ☐ |
+| T8.04 | Membros: `AssignRolesToMember` + `TransferOwnership` + `RemoveMember` + `LeaveOrganization` + `OnUserAnonymizedSubscriber` | T8.02 | 0039 | ☐ |
 | T8.05 | Convites: `InviteMember` (`BillingFacade`) + `ResendInvite` + `CancelInvite` (CASL Nível 2) + `AcceptInvite` (`UnitOfWork`) + `GetInvitePreviewByToken` | T8.02, T7.07 | — | ☐ |
 | T8.06 | CASL + RLS ponta a ponta: hidratação Redis, guard Nível 1 (`requireMfa`), `subject()` Nível 2, suíte de testes de tentativa de vazamento cross-tenant | T8.03, T5.06 | 0016, 0017 | ☐ |
-| T8.07 | `OrganizationMembersProjector` + `OrganizationRolesProjector` + queries (`ListMyOrganizations`, `GetOrganizationDetails`, `FetchOrganizationMembers`, `FetchOrganizationRoles`) | T8.02 | 0008 | ☐ |
+| T8.07 | `OrganizationMembersProjector` + `OrganizationRolesProjector` + queries (`ListMyOrganizations`, `GetOrganizationDetails`, `FetchOrganizationMembers`, `FetchOrganizationRoles`) | T8.02 | 0039 | ☐ |
 | T8.08 | `TenancyFacade` (`getMemberAuthorizationContext`, `getOrganizationSummary`, `getOrganizationsWhereUserIsSoleOwner`, `getOrganizationOwnerUserIds`) | T8.02 | — | ☐ |
 
 ## F9 — Módulo `notifications`
@@ -177,8 +179,8 @@ PRD: [notifications/prd.md](../modules/notifications/prd.md) · Spec: [notificat
 | ID | Task | Depende de | ADRs | Status |
 |---|---|---|---|---|
 | T9.01 | Domínio (`Notification`, `NotificationPreference`, `NotificationCategory`) + Commands (`SendNotification`, `MarkNotificationAsRead`, `MarkAllNotificationsAsRead`, `UpdateNotificationPreferences`) + `GetNotificationPreferencesQuery` | F8 | 0014 | ☐ |
-| T9.02 | `NotificationsInboxProjector` (`user_notifications_views` + `user_notification_counters_views` + TTL 90d) + `FetchUserNotificationsQuery` (i18n tardia + cursor) | T9.01 | 0008 | ☐ |
-| T9.03 | Subscribers: `TransactionalAuthEmailsSubscriber`, `OrganizationInviteEmailSubscriber`, `SecurityAlertsNotificationSubscriber`, `BillingAlertsNotificationSubscriber`, `TeamActivityNotificationSubscriber` e `OnUserAnonymizedNotificationsSubscriber` | T9.01, T5.03 | 0005, 0008 | ☐ |
+| T9.02 | `NotificationsInboxProjector` (`user_notifications_views` + `user_notification_counters_views` + TTL 90d) + `FetchUserNotificationsQuery` (i18n tardia + cursor) | T9.01 | 0039 | ☐ |
+| T9.03 | Subscribers: `TransactionalAuthEmailsSubscriber`, `OrganizationInviteEmailSubscriber`, `SecurityAlertsNotificationSubscriber`, `BillingAlertsNotificationSubscriber`, `TeamActivityNotificationSubscriber` e `OnUserAnonymizedNotificationsSubscriber` | T9.01, T5.03 | 0005, 0039 | ☐ |
 
 ## F10 — Módulo `audit`
 
@@ -186,7 +188,7 @@ PRD: [audit/prd.md](../modules/audit/prd.md) · Spec: [audit/spec.md](../modules
 
 | ID | Task | Depende de | ADRs | Status |
 |---|---|---|---|---|
-| T10.01 | `AuditLogSanitizer` + `OrganizationAuditLogProjector` (governado por `BillingFacade.getOrganizationAuditLogPolicy` e `TenancyFacade.auditLogsEnabled` + anonimização LGPD + TTL dinâmico `expiresAt`) + `PersonalSecurityAuditLogProjector` | F8 | 0008, 0018, 0019 | ☐ |
+| T10.01 | `AuditLogSanitizer` + `OrganizationAuditLogProjector` (governado por `BillingFacade.getOrganizationAuditLogPolicy` e `TenancyFacade.auditLogsEnabled` + anonimização LGPD + TTL dinâmico `expiresAt`) + `PersonalSecurityAuditLogProjector` | F8 | 0018, 0019, 0039 | ☐ |
 | T10.02 | `FetchOrganizationAuditLogsQuery` (CASL `read AuditLog` + feature flag `audit_logs` + filtros + cursor) + `FetchMySecurityLogsQuery` (`/me/security-logs`) | T10.01 | 0016, 0018 | ☐ |
 
 ## F11 — Hardening e entrega

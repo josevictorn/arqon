@@ -1,6 +1,6 @@
 # ADR-0007: Estratégia do Outbox Relay (`LISTEN / NOTIFY` + Fallback Polling de 60s com `FOR UPDATE SKIP LOCKED`)
 
-- **Status:** Aceito — complementado por [ADR-0036](./0036-ordem-por-agregado-no-relay-e-nos-projectors.md) (ordem por agregado na drenagem)
+- **Status:** Substituído por [ADR-0039](./0039-entrega-de-integration-events-por-fila-no-postgres.md) (o despertar por `LISTEN / NOTIFY` + polling + `SKIP LOCKED` é reaproveitado pelo worker de entregas; o relay sai)
 - **Data:** 2026-10-31
 - **Decisores:** José Victor
 - **Tasks relacionadas:** T3.05, T4.03
