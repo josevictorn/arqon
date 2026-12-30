@@ -7,6 +7,8 @@ import { PrismaUnitOfWork } from "./prisma/prisma-unit-of-work";
  * One `DomainEventDispatcher` for the whole app (ADR-0025, item 4): it holds
  * only handlers, fixed after boot. Subscribers inject it and register in
  * `onModuleInit`. Commands inject `UnitOfWork` (ADR-0030).
+ * `PrismaUnitOfWork` is exported only for the `EventDeliveryExecutor`, which
+ * needs `executeWithTimeout`.
  *
  * Needs `PrismaModule`, `RequestContextModule` and `MessagingModule` (all
  * global). The consumers are known after `onModuleInit`: writing an Integration
@@ -15,13 +17,14 @@ import { PrismaUnitOfWork } from "./prisma/prisma-unit-of-work";
  */
 @Global()
 @Module({
-  exports: [DomainEventDispatcher, UnitOfWork],
+  exports: [DomainEventDispatcher, PrismaUnitOfWork, UnitOfWork],
   providers: [
     {
       provide: DomainEventDispatcher,
       useFactory: () => new DomainEventDispatcher(),
     },
-    { provide: UnitOfWork, useClass: PrismaUnitOfWork },
+    PrismaUnitOfWork,
+    { provide: UnitOfWork, useExisting: PrismaUnitOfWork },
   ],
 })
 export class UnitOfWorkModule {}

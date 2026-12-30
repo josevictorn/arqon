@@ -187,6 +187,7 @@ describe("EventDeliveryQueue (int)", () => {
         consumer: A,
         envelope: { eventId: claimed.eventId },
         eventId: expect.any(String),
+        eventName: "testing.probe.created.v1",
         id,
         orderingKey: "key",
       });

@@ -28,7 +28,8 @@ export interface RequestContextHandle {
   readonly logAttributes: () => LogAttributes;
 }
 
-const SYSTEM_ACTOR: EventActorMetadata = {
+/** Workers, jobs and event deliveries. */
+export const SYSTEM_ACTOR: EventActorMetadata = {
   actorId: null,
   actorType: "SYSTEM",
   ipAddress: null,
