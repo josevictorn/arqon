@@ -94,6 +94,8 @@ saas-boilerplate/
 │   │   ├── notifications/                       # 4. In-App & Transactional Notifications
 │   │   └── audit/                               # 5. Audit Logs & Security Trail
 │   │
+│   ├── cli/                                     # Comandos de operação (contexto Nest sem HTTP): events-redrive
+│   │
 │   ├── app.module.ts
 │   ├── main.ts                                  # Bootstrap com FastifyAdapter, Scalar, Helmet, CORS
 │   └── main.worker.ts                           # Processo de worker: entregas de eventos, probes e /metrics

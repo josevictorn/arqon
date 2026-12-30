@@ -54,6 +54,7 @@ Todos são scripts reais do `package.json` (garantido por `test/infra/agents-md.
 | Subir infra `core` (Postgres, Mongo, Redis) / todos os profiles | `pnpm infra:up` / `pnpm infra:up:full` |
 | Parar infra (mantém volumes) / parar e **apagar** volumes | `pnpm infra:down` / `pnpm infra:reset` |
 | Prisma: gerar client / nova migration (dev) / aplicar migrations (CI, produção) | `pnpm db:generate` / `pnpm db:migrate` / `pnpm db:deploy` |
+| Devolver entregas de eventos `FAILED` à fila (depois de `pnpm build`; `--all` só conta sem `--yes`) | `pnpm events:redrive --id <id>` / `--consumer <nome>` / `--all --yes` |
 | Lint + format (checar / corrigir / só formatar) | `pnpm lint` / `pnpm lint:fix` / `pnpm format` |
 | Typecheck | `pnpm typecheck` |
 | Regras de arquitetura (ADR-0010) | `pnpm arch:check` |

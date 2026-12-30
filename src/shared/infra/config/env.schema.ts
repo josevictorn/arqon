@@ -45,6 +45,7 @@ const DEFAULT_EVENT_DELIVERY_MAX_ATTEMPTS = 10;
 const DEFAULT_EVENT_HANDLER_TIMEOUT_MS = 30_000;
 const DEFAULT_EVENT_WORKER_CONCURRENCY = 4;
 const DEFAULT_EVENT_WORKER_POLL_INTERVAL_MS = 5000;
+const DEFAULT_OUTBOX_RETENTION_DAYS = 7;
 const DEFAULT_RATE_LIMIT_LIMIT = 100;
 const DEFAULT_RATE_LIMIT_TTL_MS = 60_000;
 const DEFAULT_RATE_LIMIT_ORG_RPM = 600;
@@ -131,6 +132,12 @@ export const envSchema = z
     OTEL_LOGS_EXPORTER: z.enum(OTEL_LOGS_EXPORTERS).optional(),
     OTEL_SDK_DISABLED: z.stringbool().default(false),
     OTEL_SERVICE_NAME: z.string().trim().min(1).optional(),
+    /** Age at which the Outbox cleanup deletes a delivered event (ADR-0039). */
+    OUTBOX_RETENTION_DAYS: z.coerce
+      .number()
+      .int()
+      .positive()
+      .default(DEFAULT_OUTBOX_RETENTION_DAYS),
     PORT: z.coerce.number().int().min(1).max(MAX_PORT).default(DEFAULT_PORT),
     /**
      * Set by the `start:worker` / `dev:worker` scripts, not by `.env`: names

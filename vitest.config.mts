@@ -55,6 +55,7 @@ export default defineConfig({
   test: {
     coverage: {
       exclude: [
+        "src/cli/events-redrive.ts",
         "src/main.ts",
         "src/main.worker.ts",
         "src/**/*.spec.ts",
