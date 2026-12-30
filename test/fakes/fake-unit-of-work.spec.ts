@@ -7,6 +7,7 @@ import {
   PROBE_CHANGED,
   ProbeChanged,
   probeCreated,
+  unitOfWorkContractSubscriptions,
 } from "@/test/contracts/unit-of-work.contract";
 import { InMemoryRepository } from "@/test/support/in-memory-repository";
 import { FakeRequestContext } from "./fake-request-context";
@@ -31,6 +32,7 @@ describeUnitOfWorkContract("FakeUnitOfWork", () => {
     dispatcher,
     repositories: [rows],
     requestContext,
+    subscriptions: unitOfWorkContractSubscriptions,
   });
   let handler = async (_event: ProbeChanged) => undefined;
   dispatcher.register(PROBE_CHANGED, (event) =>
@@ -38,6 +40,14 @@ describeUnitOfWorkContract("FakeUnitOfWork", () => {
   );
 
   return {
+    committedDeliveries: (aggregateId) => {
+      const eventIds = uow.publishedEvents
+        .filter(({ envelope }) => envelope.aggregateId === aggregateId)
+        .map(({ envelope }) => envelope.eventId);
+      return Promise.resolve(
+        uow.deliveries.filter(({ eventId }) => eventIds.includes(eventId))
+      );
+    },
     committedEvents: async (aggregateId) =>
       uow.publishedEvents
         .map(({ envelope }) => envelope)

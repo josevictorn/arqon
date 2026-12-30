@@ -5,10 +5,10 @@ import {
   RequestContextNotActiveError,
   type RequestContextPort,
 } from "@/shared/application/context/request-context.port";
+import type { IntegrationEventSubscriptions } from "@/shared/application/messaging/integration-event-subscriptions";
 import {
   DomainEventDispatchLimitError,
   type IntegrationEventInput,
-  InvalidIntegrationEventError,
   MAX_DISPATCH_ROUNDS,
   UnitOfWork,
   UnitOfWorkNotActiveError,
@@ -23,8 +23,13 @@ import type { IntegrationEventEnvelope } from "@/shared/core/events/integration-
 import { type Either, left } from "@/shared/core/logic/either";
 import { OptimisticLockException } from "@/shared/infra/database/optimistic-lock.exception";
 import { buildOutboxEvent } from "@/shared/infra/database/prisma/build-outbox-event";
+import {
+  buildEventDeliveries,
+  type EventDeliveryDraft,
+} from "@/shared/infra/messaging/build-event-deliveries";
 import type { InMemoryTransactional } from "@/test/support/in-memory-repository";
 import { FakeRequestContext } from "./fake-request-context";
+import { fakeSubscriptions } from "./fake-subscriptions";
 
 /** An Integration Event the fake "committed" (what the Outbox would hold). */
 export interface PublishedIntegrationEvent {
@@ -38,11 +43,14 @@ export interface FakeUnitOfWorkOptions {
   readonly repositories?: readonly InMemoryTransactional[];
   /** Default: an active `FakeRequestContext` (user, no tenant). */
   readonly requestContext?: RequestContextPort;
+  /** Who consumes each event. Default: nobody (`fakeSubscriptions()`). */
+  readonly subscriptions?: IntegrationEventSubscriptions;
 }
 
 interface FakeScope {
   readonly aggregates: Set<AggregateRoot<unknown>>;
   readonly context: RequestContext;
+  readonly deliveries: EventDeliveryDraft[];
   readonly pending: PublishedIntegrationEvent[];
   rollbackOnly: boolean;
 }
@@ -51,7 +59,8 @@ interface FakeScope {
  * `UnitOfWork` for unit tests (T3.11) with the semantics of the
  * `PrismaUnitOfWork` (ADR-0030), proved by the shared contract suite
  * (`test/contracts/unit-of-work.contract.ts`):
- * - `Right` commits: the Integration Events go to `publishedEvents`;
+ * - `Right` commits: the Integration Events go to `publishedEvents`
+ *   and one delivery per consumer in `subscriptions` to `deliveries`;
  * - `Left` or exception: the enlisted repositories are restored and the
  *   events discarded; `OptimisticLockException` becomes `left(ConcurrencyError)`;
  * - Domain Events of tracked aggregates are dispatched before the commit by a
@@ -66,14 +75,18 @@ export class FakeUnitOfWork extends UnitOfWork {
   readonly requestContext: RequestContextPort;
   /** Committed Integration Events, in commit order. */
   readonly publishedEvents: PublishedIntegrationEvent[] = [];
+  /** Committed deliveries (what `event_deliveries` would hold, ADR-0039). */
+  readonly deliveries: EventDeliveryDraft[] = [];
   private readonly repositories: InMemoryTransactional[];
   private readonly scopes = new AsyncLocalStorage<FakeScope>();
+  private readonly subscriptions: IntegrationEventSubscriptions;
 
   constructor(options: FakeUnitOfWorkOptions = {}) {
     super();
     this.dispatcher = options.dispatcher ?? new DomainEventDispatcher();
     this.requestContext = options.requestContext ?? new FakeRequestContext();
     this.repositories = [...(options.repositories ?? [])];
+    this.subscriptions = options.subscriptions ?? fakeSubscriptions();
   }
 
   /** Adds repositories whose state the unit of work rolls back. */
@@ -112,6 +125,7 @@ export class FakeUnitOfWork extends UnitOfWork {
     const scope: FakeScope = {
       aggregates: new Set(),
       context,
+      deliveries: [],
       pending: [],
       rollbackOnly: false,
     };
@@ -125,6 +139,7 @@ export class FakeUnitOfWork extends UnitOfWork {
         return result;
       }
       this.publishedEvents.push(...scope.pending);
+      this.deliveries.push(...scope.deliveries);
       return result;
     } catch (error) {
       rollback();
@@ -146,15 +161,8 @@ export class FakeUnitOfWork extends UnitOfWork {
     const scope = this.requireScope("addIntegrationEvent");
     const context = this.requestContext.current() ?? scope.context;
     // Same envelope (and validation) as the `PrismaUnitOfWork`.
-    const row = buildOutboxEvent(contract, event, context);
-    const envelope = contract.parse(row.payload);
-    if (envelope.isLeft()) {
-      throw new InvalidIntegrationEventError(
-        contract.eventName,
-        envelope.value
-      );
-    }
-    scope.pending.push({ envelope: envelope.value });
+    const { envelope } = buildOutboxEvent(contract, event, context);
+    scope.pending.push({ envelope });
   }
 
   private async runOutermost<L, R>(
@@ -166,6 +174,12 @@ export class FakeUnitOfWork extends UnitOfWork {
       return result;
     }
     await this.dispatchDomainEvents(scope);
+    scope.deliveries.push(
+      ...buildEventDeliveries(
+        scope.pending.map(({ envelope }) => envelope),
+        this.subscriptions
+      )
+    );
     if (scope.rollbackOnly) {
       throw new UnitOfWorkRollbackOnlyError();
     }

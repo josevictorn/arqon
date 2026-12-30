@@ -100,6 +100,20 @@ export class InvalidIntegrationEventError extends Error {
   }
 }
 
+/** An `orderingKey` that throws or does not return a non-empty string. */
+export class InvalidOrderingKeyError extends Error {
+  constructor(
+    { consumer, eventName }: { consumer: string; eventName: string },
+    options?: ErrorOptions
+  ) {
+    super(
+      `orderingKey of consumer "${consumer}" for "${eventName}" must return a non-empty string: it is a pure function of the envelope (ADR-0039).`,
+      options
+    );
+    this.name = "InvalidOrderingKeyError";
+  }
+}
+
 /** Domain Event handlers keep raising events past the re-dispatch limit. */
 export class DomainEventDispatchLimitError extends Error {
   constructor(limit: number) {

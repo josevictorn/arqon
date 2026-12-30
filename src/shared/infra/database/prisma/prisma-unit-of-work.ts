@@ -6,6 +6,7 @@ import {
   RequestContextNotActiveError,
   RequestContextPort,
 } from "@/shared/application/context/request-context.port";
+import { IntegrationEventSubscriptions } from "@/shared/application/messaging/integration-event-subscriptions";
 import {
   DomainEventDispatchLimitError,
   type IntegrationEventInput,
@@ -16,23 +17,23 @@ import {
 } from "@/shared/application/unit-of-work";
 import type { IntegrationEventContract } from "@/shared/contracts/events/define-integration-event-contract";
 import type { AggregateRoot } from "@/shared/core/domain/aggregate-root";
+import { UniqueEntityID } from "@/shared/core/domain/unique-entity-id";
 import { ConcurrencyError } from "@/shared/core/errors/common-errors";
 import { DomainEventDispatcher } from "@/shared/core/events/domain-event-dispatcher";
 import type { EventName } from "@/shared/core/events/event-name";
 import { type Either, type Left, left } from "@/shared/core/logic/either";
+import { buildEventDeliveries } from "@/shared/infra/messaging/build-event-deliveries";
+import { OUTBOX_CHANNEL } from "@/shared/infra/messaging/outbox-channel";
 import { OptimisticLockException } from "../optimistic-lock.exception";
-import { buildOutboxEvent } from "./build-outbox-event";
+import { buildOutboxEvent, type OutboxEvent } from "./build-outbox-event";
 import type { Prisma } from "./generated/client";
 import { PrismaService } from "./prisma.service";
-
-/** Channel listened to by the delivery worker (ADR-0039). */
-const OUTBOX_CHANNEL = "outbox_new_event";
 
 /** State of one outermost `execute`, shared by its nested calls and handlers. */
 interface UnitOfWorkScope {
   readonly aggregates: Set<AggregateRoot<unknown>>;
   readonly context: RequestContext;
-  readonly outbox: Prisma.OutboxEventCreateManyInput[];
+  readonly outbox: OutboxEvent[];
   rollbackOnly: boolean;
 }
 
@@ -49,8 +50,9 @@ class LeftRollback {
  * `UnitOfWork` over a Prisma interactive transaction (ADR-0009, ADR-0030).
  *
  * Fixed order inside the transaction: `set_config` (tenant) → `work` →
- * Domain Event re-dispatch loop → Outbox → `pg_notify` → commit. Changing it
- * breaks ADR-0017 (handlers must see the tenant) or ADR-0039.
+ * Domain Event re-dispatch loop → Outbox → deliveries (one per consumer) →
+ * `pg_notify` → commit. Changing it breaks ADR-0017 (handlers must see the
+ * tenant) or ADR-0039.
  */
 @Injectable()
 export class PrismaUnitOfWork extends UnitOfWork {
@@ -59,7 +61,8 @@ export class PrismaUnitOfWork extends UnitOfWork {
   constructor(
     private readonly prisma: PrismaService,
     private readonly dispatcher: DomainEventDispatcher,
-    private readonly requestContext: RequestContextPort
+    private readonly requestContext: RequestContextPort,
+    private readonly subscriptions: IntegrationEventSubscriptions
   ) {
     super();
   }
@@ -128,16 +131,40 @@ export class PrismaUnitOfWork extends UnitOfWork {
 
     await this.dispatchDomainEvents(scope);
 
-    if (scope.outbox.length > 0) {
-      await tx.outboxEvent.createMany({ data: scope.outbox });
-      // Delivered by PostgreSQL only after COMMIT, never on rollback.
-      await tx.$executeRaw`SELECT pg_notify(${OUTBOX_CHANNEL}, '')`;
-    }
+    await this.writeIntegrationEvents(tx, scope.outbox);
 
     if (scope.rollbackOnly) {
       throw new UnitOfWorkRollbackOnlyError();
     }
     return result;
+  }
+
+  /** Outbox, then one `PENDING` delivery per consumer (ADR-0039, item 3). */
+  private async writeIntegrationEvents(
+    tx: Prisma.TransactionClient,
+    outbox: readonly OutboxEvent[]
+  ): Promise<void> {
+    if (outbox.length === 0) {
+      return;
+    }
+    const deliveries = buildEventDeliveries(
+      outbox.map(({ envelope }) => envelope),
+      this.subscriptions
+    );
+    await tx.outboxEvent.createMany({ data: outbox.map(({ row }) => row) });
+    if (deliveries.length === 0) {
+      return; // Nobody consumes these events: no one to wake up.
+    }
+    await tx.eventDelivery.createMany({
+      data: deliveries.map(({ consumer, eventId, orderingKey }) => ({
+        consumer,
+        eventId,
+        id: UniqueEntityID.create().toString(),
+        orderingKey,
+      })),
+    });
+    // Delivered by PostgreSQL only after COMMIT, never on rollback.
+    await tx.$executeRaw`SELECT pg_notify(${OUTBOX_CHANNEL}, '')`;
   }
 
   private async executeNested<L, R>(
