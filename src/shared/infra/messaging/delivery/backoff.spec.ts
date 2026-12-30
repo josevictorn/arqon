@@ -3,7 +3,10 @@ import {
   backoffCeilingMs,
   backoffMs,
   MAX_BACKOFF_MS,
+  MAX_RECONNECT_MS,
   MIN_BACKOFF_MS,
+  MIN_RECONNECT_MS,
+  reconnectMs,
 } from "./backoff";
 
 const ATTEMPTS = Array.from({ length: 50 }, (_, index) => index + 1);
@@ -39,5 +42,24 @@ describe("backoffMs", () => {
     random.mockReturnValue(ALMOST_ONE);
     expect(backoffMs(attempts)).toBeLessThanOrEqual(ceiling);
     expect(backoffMs(attempts)).toBeLessThanOrEqual(MAX_BACKOFF_MS);
+  });
+});
+
+describe("reconnectMs", () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it("grows from 1 s to at most 30 s", () => {
+    const random = vi.spyOn(Math, "random").mockReturnValue(0);
+    expect([1, 2, 3, 50].map(reconnectMs)).toEqual([
+      MIN_RECONNECT_MS,
+      2000,
+      4000,
+      MAX_RECONNECT_MS / 2,
+    ]);
+
+    random.mockReturnValue(ALMOST_ONE);
+    expect(reconnectMs(50)).toBe(MAX_RECONNECT_MS);
   });
 });

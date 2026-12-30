@@ -80,6 +80,11 @@ export const envSchema = z
     APP_NAME: z.string().trim().min(1),
     APP_SLUG: z.string().regex(SLUG_PATTERN),
     CORS_ORIGINS: commaSeparated(z.url({ protocol: HTTP_PROTOCOL })),
+    /**
+     * Direct connection for the `LISTEN` of the delivery worker (ADR-0039);
+     * `DATABASE_URL` by default. Needed when that one goes through PgBouncer.
+     */
+    DATABASE_LISTEN_URL: z.url({ protocol: POSTGRES_PROTOCOL }).optional(),
     DATABASE_URL: z.url({ protocol: POSTGRES_PROTOCOL }),
     /** Attempts of an event delivery before it becomes `FAILED` (ADR-0039). */
     EVENT_DELIVERY_MAX_ATTEMPTS: z.coerce
@@ -177,6 +182,7 @@ export const envSchema = z
   .transform(
     ({
       API_DOCS_ENABLED,
+      DATABASE_LISTEN_URL,
       LOG_LEVEL,
       OTEL_LOGS_EXPORTER,
       OTEL_SERVICE_NAME,
@@ -184,6 +190,7 @@ export const envSchema = z
     }) => ({
       ...env,
       API_DOCS_ENABLED: API_DOCS_ENABLED ?? env.NODE_ENV !== "production",
+      DATABASE_LISTEN_URL: DATABASE_LISTEN_URL ?? env.DATABASE_URL,
       LOG_LEVEL: LOG_LEVEL ?? DEFAULT_LOG_LEVEL[env.NODE_ENV],
       OTEL_LOGS_EXPORTER:
         OTEL_LOGS_EXPORTER ?? DEFAULT_OTEL_LOGS_EXPORTER[env.NODE_ENV],
