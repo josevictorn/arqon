@@ -1,7 +1,5 @@
 > Extraído do blueprint original. Decisões que alteram este conteúdo vivem em [docs/decisions](../decisions/README.md) — **um ADR aceito prevalece sobre este texto**.
 
-> ⚠️ **Mensageria substituída pelo [ADR-0039](../decisions/0039-entrega-de-integration-events-por-fila-no-postgres.md) (2026-12-29):** os Integration Events são entregues por uma fila no PostgreSQL (`event_deliveries`), sem Kafka, Schema Registry, consumer groups nem `.dlq`; os projectors releem o estado (`StateProjector` / `AppendProjector`). Onde este texto falar de Kafka, relay ou deduplicação de consumidores, vale o ADR. A reescrita deste doc é a T4.07b.
-
 # 4. Anatomia Interna de Cada Módulo de Negócio (`src/modules/<contexto>`)
 
 Todo módulo dentro de `src/modules/` segue exatamente a mesma estrutura interna previsível, separando fisicamente o lado de escrita (**PostgreSQL/Prisma**) do lado de leitura (**MongoDB Views**):
@@ -23,7 +21,7 @@ src/modules/billing/
 │   ├── use-cases/
 │   │   ├── commands/                            # Escrita no PostgreSQL (create-subscription, cancel-subscription)
 │   │   └── queries/                             # Leitura no MongoDB (get-billing-overview.query.ts)
-│   ├── subscribers/                             # Handlers de Domain Events e de Integration Events de negócio (estendem BaseSubscriber)
+│   ├── subscribers/                             # Handlers de Domain Events e de Integration Events de negócio (sem classe base)
 │   └── policies/                                # Definições CASL específicas do módulo (BillingAbility)
 │
 ├── infra/                                       # DETALHES TÉCNICOS DO MÓDULO
@@ -33,7 +31,7 @@ src/modules/billing/
 │       │   └── mappers/                         # PrismaSubscriptionMapper (toDomain / toPrisma)
 │       └── mongodb/                             # READ SIDE (MongoDB Views Desnormalizadas)
 │           ├── repositories/                    # MongoBillingReadRepository
-│           ├── projectors/                      # Sincronizadores Kafka -> MongoDB (billing-overview.projector.ts, estendem BaseProjector)
+│           ├── projectors/                      # Evento -> view no MongoDB (billing-overview.projector.ts, estendem StateProjector ou AppendProjector)
 │           └── schemas/                         # Índices e validação da collection (billing_overview_views)
 │
 ├── presentation/                                # PORTA DE ENTRADA (HTTP / Webhooks)
@@ -45,7 +43,7 @@ src/modules/billing/
 └── billing.module.ts                            # Declara providers internos e exporta APENAS o BillingFacadeContract
 ```
 
-> **Projectors, subscribers e assinatura de tópicos** ([ADR-0038](../decisions/0038-posicao-de-projectors-e-subscribers-e-assinatura-de-topicos.md)): o projector é adaptador do read side e fica em `infra/persistence/mongodb/projectors/` (estende `BaseProjector`); o subscriber de Integration Event fica em `application/subscribers/` (estende `BaseSubscriber`, sem importar `infra/`). Os dois assinam tópicos só com `@IntegrationEventConsumer({ name })` na classe e `@OnIntegrationEvent(contract)` nos métodos; não existe `presentation/consumers/`.
+> **Projectors, subscribers e assinatura de eventos** ([ADR-0038](../decisions/0038-posicao-de-projectors-e-subscribers-e-assinatura-de-topicos.md), [ADR-0039](../decisions/0039-entrega-de-integration-events-por-fila-no-postgres.md)): o projector é adaptador do read side, fica em `infra/persistence/mongodb/projectors/` e estende `StateProjector` (view de estado: relê a chave e substitui o documento) ou `AppendProjector` (log: `_id = eventId`). O subscriber de Integration Event fica em `application/subscribers/`, não tem classe base, não importa `infra/` e faz efeitos no PostgreSQL só via `UnitOfWork`. Os dois assinam eventos só com `@IntegrationEventConsumer({ name: "<ctx>.<nome-kebab>" })` na classe e `@OnIntegrationEvent(contract)` nos métodos; não existe `presentation/consumers/`. Exemplos em [04-cqrs-and-events.md](./04-cqrs-and-events.md), §5.3 e §5.8.
 
 ## Regras de Dependência entre Camadas
 

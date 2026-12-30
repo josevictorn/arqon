@@ -19,7 +19,7 @@ Elas são o que torna o boilerplate "otimizado para IA" no futuro: cada uma apon
 | `create-module` | Novo bounded context completo (pastas, módulo Nest, spec, AGENTS.md) |
 | `create-command` | Command + invariantes + repositório Prisma + UoW + Outbox + controller + testes |
 | `create-query-projector` | Read model + projector idempotente + query + índices + testes |
-| `add-integration-event` | Contrato versionado + catálogo + Schema Registry + consumidores |
+| `add-integration-event` | Contrato versionado + catálogo + snapshot de JSON Schema + consumidores |
 | `add-external-integration` | Gateway + ACL + provider + factory + resiliência + fake |
 | `add-permission-subject` | Novo subject/ação CASL + catálogo de atributos ABAC + testes cross-tenant |
 | `evolve-event-version` | Criar `v2` de um evento mantendo `v1` durante a transição |

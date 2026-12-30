@@ -40,13 +40,21 @@ Termos do domínio e da arquitetura. Use **exatamente** estes nomes no código (
 | **Command** | Use case de escrita (Postgres + Outbox); retorna `Either` |
 | **Query** | Use case de leitura (MongoDB/Redis); nunca instancia entidades |
 | **Read Model / View** | Documento desnormalizado no MongoDB no formato pronto para a UI |
-| **Projector** | Consumer que atualiza Read Models a partir de Integration Events, de forma idempotente |
-| **Subscriber** | Handler de evento que executa regra de negócio (não é projeção) |
+| **Projector** | Consumidor que atualiza Read Models a partir de Integration Events, idempotente por construção (`StateProjector` ou `AppendProjector`) |
+| **`StateProjector`** | Base de projector de view: relê o estado da chave no PostgreSQL e substitui (ou apaga) o documento |
+| **`AppendProjector`** | Base de projector de log: insere um documento por evento, com `_id = eventId` |
+| **Subscriber** | Handler de evento que executa regra de negócio (não é projeção); sem classe base, com efeitos no Postgres só via `UnitOfWork` |
 | **Domain Event** | Evento intra-módulo, em memória, dentro da transação |
-| **Integration Event** | Evento versionado entre módulos, via Outbox → Kafka |
-| **Outbox** | Tabela no Postgres gravada na mesma transação da mudança; garante a publicação |
-| **Relay** | Worker que lê o Outbox e publica no Kafka |
-| **DLQ** | Dead Letter Queue: tópico `<topic>.dlq` para mensagens que falharam após N retries |
+| **Integration Event** | Evento versionado entre módulos, entregue pelo Outbox + Fila de entregas |
+| **Outbox** | Tabela `outbox_events`, gravada na mesma transação da mudança; é o registro dos Integration Events |
+| **Consumidor** | Projector ou subscriber registrado com `@IntegrationEventConsumer`; o nome `<ctx>.<nome-kebab>` é persistido, e renomear exige migration |
+| **Entrega** (`EventDelivery`) | Par (evento, consumidor) a processar; é apagada quando conclui |
+| **Fila de entregas** | Tabela `event_deliveries` no Postgres, processada pelo worker (ADR-0039) |
+| **Fan-out** | Gravação de uma entrega por consumidor, na mesma transação do evento |
+| ***Lease*** | Prazo em que uma entrega fica reservada a um worker; vencido o prazo, ela volta a ficar disponível |
+| **Chave de ordenação** (`orderingKey`) | Valor que define a ordem das entregas de um consumidor; padrão `aggregateId`, e a chave do documento no `StateProjector` |
+| **`FAILED`** | Status da entrega que esgotou as tentativas ou teve erro não retentável; não segura as próximas da mesma chave |
+| **Redrive** | Devolver uma entrega `FAILED` para `PENDING` (`pnpm events:redrive`) |
 | **Facade** | Contrato síncrono entre módulos em `shared/contracts/facades`; só retorna DTOs primitivos |
 | **Gateway** | Porta (abstract class) para um serviço técnico ou externo |
 | **ACL (Anti-Corruption Layer)** | Mapper que traduz o modelo de terceiros para o nosso contrato |

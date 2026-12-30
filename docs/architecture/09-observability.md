@@ -1,12 +1,10 @@
 > Extraído do blueprint original. Decisões que alteram este conteúdo vivem em [docs/decisions](../decisions/README.md) — **um ADR aceito prevalece sobre este texto**.
 
-> ⚠️ **Mensageria substituída pelo [ADR-0039](../decisions/0039-entrega-de-integration-events-por-fila-no-postgres.md) (2026-12-29):** os Integration Events são entregues por uma fila no PostgreSQL (`event_deliveries`), sem Kafka, Schema Registry, consumer groups nem `.dlq`; os projectors releem o estado (`StateProjector` / `AppendProjector`). Onde este texto falar de Kafka, relay ou deduplicação de consumidores, vale o ADR. A reescrita deste doc é a T4.07b.
-
 # 10. Observabilidade Full-Stack (OpenTelemetry + `nestjs-pino` + Prometheus + Grafana LGTM)
 
 1. **Distributed Tracing (OpenTelemetry SDK — ver [ADR-0006](../decisions/0006-observabilidade.md))**:
-   - O SDK do OpenTelemetry inicializa antes do NestJS (`instrumentation.ts`), instrumentando automaticamente **Fastify**, **NestJS Core (Controllers/Guards/Interceptors/Pipes)**, **Prisma (PostgreSQL)**, **MongoDB Driver**, **Redis (ioredis)** e **Kafka** (`@confluentinc/kafka-javascript` / propagação de `traceparent` via headers — ver [ADR-0004](../decisions/0004-cliente-kafka.md)).
-   - Quando um Command grava um evento no `Outbox`, o `traceparent` atual é salvo junto no registro do Outbox. Quando o `OutboxRelayWorker` publica no Kafka e o **Projector** atualiza a View no **MongoDB**, o trace continua na mesma linha do tempo ponta a ponta no Grafana Tempo!
+   - O SDK do OpenTelemetry inicializa antes do NestJS (`instrumentation.ts`), instrumentando automaticamente **Fastify**, **NestJS Core (Controllers/Guards/Interceptors/Pipes)**, **Prisma (PostgreSQL)**, **MongoDB Driver** e **Redis (ioredis)**.
+   - Quando um Command grava um evento no `Outbox`, o `traceparent` atual vai no envelope. O worker de entregas abre um span `CONSUMER` (`<eventName> process`) filho desse `traceparent`, então o trace segue do request até o **Projector** e a view no **MongoDB** na mesma linha do tempo do Grafana Tempo ([ADR-0039](../decisions/0039-entrega-de-integration-events-por-fila-no-postgres.md); a implementar na T4.12a).
    - **Implementação (T3.08b):**
      - **Carregamento:** `src/instrumentation.ts` sobe o `NodeSDK` antes do `main`, por preload: `pnpm start` = `node --require ./dist/instrumentation.js dist/main.js`; `pnpm dev` = `nest start --watch --exec "node --require ./dist/instrumentation.js"`. As instrumentações patcheiam `@nestjs/core`, `fastify`, `mongodb` e `ioredis` no primeiro `require`: um import desses antes do SDK desliga os spans em silêncio. O `test/scripts/instrumentation-preload.spec.ts` garante que o preload não carrega nenhum deles e que, depois dele, `ioredis` e o `NestFactory` saem patcheados.
      - **Env:** o preload valida o env com o mesmo `loadEnv()` do `main` (`.env` + schema Zod), já que roda antes do `EnvModule`. `OTEL_SDK_DISABLED=true` desliga tudo (é o default nos testes); env inválida não sobe SDK (o `main` reporta). `service.name` = `OTEL_SERVICE_NAME` (default `${APP_SLUG}-api`, ou `${APP_SLUG}-worker` com `PROCESS_ROLE=worker`, definida pelos scripts do worker). Export OTLP `http/protobuf` em lote para `${OTEL_EXPORTER_OTLP_ENDPOINT}/v1/traces`; headers (`OTEL_EXPORTER_OTLP_HEADERS`), sampler e limites seguem as variáveis `OTEL_*` padrão, lidas pelo próprio SDK. Traces e, com `OTEL_LOGS_EXPORTER=otlp`, logs (T3.08d, §2). Métricas ficam com o `/metrics` da T3.08c.
@@ -20,7 +18,7 @@
    - **Canonical Log Lines (Wide Events):** em vez de espalhar múltiplos `logger.info` por Controller, Use Case e Repository, cada unidade de trabalho emite **1 única linha canônica rica** no encerramento da fronteira, enriquecida durante a execução via `LogContextPort` (`AsyncLocalStorage`).
    - **Os 4 pontos estratégicos de emissão (`info`/`warn`/`error`):**
      1. **Fronteira HTTP (`CanonicalHttpLogInterceptor` + `GlobalDomainExceptionFilter`):** 1 log `event: "http.request.completed"` por requisição (com `method`, `route`, `statusCode`, `durationMs`, `tenantId`, `userId`, `errorCode`, `slow`). Auto-log bruto de entrada/saída do Fastify fica desativado.
-     2. **Fronteira Kafka/Outbox (`BaseProjector`, `BaseSubscriber`, `OutboxRelayWorker`):** 1 log por mensagem consumida (`event: "kafka.event.processed" | "kafka.event.skipped_idempotent" | "kafka.event.retry" | "kafka.event.dlq"`). O `OutboxRelayWorker` só loga `info`/`error` em falhas; lotes vazios ou normais ficam em `debug`.
+     2. **Fronteira de entrega de eventos (worker, [ADR-0039](../decisions/0039-entrega-de-integration-events-por-fila-no-postgres.md); a implementar na T4.12a):** 1 log por tentativa de entrega: `event.delivery.completed` (`info`), `event.delivery.failed` (`warn`, nova tentativa agendada) ou `event.delivery.dead` (`error`, a entrega virou `FAILED`). Projectors e subscribers não logam: enriquecem essa linha com `LogContextPort.set()`.
      3. **Fronteira de Resiliência (`ResilienceRegistry`):** loga apenas transições de Circuit Breaker (`resilience.circuit_breaker.opened | half_open | closed`), retries agendados (`resilience.retry.scheduled`) e timeouts (`resilience.timeout`).
      4. **Ciclo de Vida (`main.ts` / `main.worker.ts`):** startup, graceful shutdown e erros fatais de boot.
    - **Regras por camada:**
@@ -29,7 +27,7 @@
      - `infra/` (Repositories/Adapters): proibido *log-and-rethrow* (a fronteira loga uma única vez).
    - **Severidade semântica estrita:**
      - `4xx` de negócio (`Either` `Left`) **não é `error`** e não serializa stack trace: sai no Canonical Log como `info` (ou `warn` em `401`/`403`/`429`).
-     - `error` é exclusivo para `5xx`, exceções não tratadas, envio para **DLQ**, **Circuit Breaker aberto** ou queda de infra.
+     - `error` é exclusivo para `5xx`, exceções não tratadas, entrega de evento que virou `FAILED`, **Circuit Breaker aberto** ou queda de infra.
    - **Controle de volume e custo em produção:**
      - **Silenciamento de rotas de infra:** `/health/live`, `/health/ready` e `/metrics` não geram log quando `statusCode < 400`.
      - **Tail-based Sampling de leituras:** Commands (mutações), erros (`>= 400`), `warn`/`error` e requisições lentas (`durationMs > LOG_SLOW_THRESHOLD_MS`, default `500ms`) têm **100% de retenção**; Queries `GET`/`HEAD` rápidas `2xx` respeitam `LOG_READ_SAMPLE_RATE` (`1.0` em dev, ex.: `0.1` em prod).
@@ -68,8 +66,9 @@
      }
      ```
 3. **Métricas & Healthchecks (Prometheus + Grafana)**:
-   - Endpoint `/metrics` para Prometheus (latência HTTP p95/p99, lag de sincronização dos Projectors MongoDB, taxa de abertura de Circuit Breakers, tamanho da fila do Outbox).
-   - Endpoints `/health/live` e `/health/ready` verificando PostgreSQL, MongoDB, Redis e Kafka.
+   - Endpoint `/metrics` para Prometheus (latência HTTP p95/p99, taxa de abertura de Circuit Breakers e fila de entregas).
+   - **Fila de entregas (a implementar na T4.12a)**, por consumidor: `event_deliveries_pending`, `event_delivery_oldest_pending_age_seconds` (o atraso dos Projectors), `event_deliveries_failed` e `event_delivery_duration_seconds`.
+   - Endpoints `/health/live` e `/health/ready` verificando PostgreSQL, MongoDB e Redis.
    - Em dev local, o container `grafana/otel-lgtm` entrega Collector, Loki, Tempo, Prometheus e Grafana com dashboard de APM provisionado.
    - **Implementação (T3.08c):**
      - **Biblioteca:** `@prometheus-io/client` (o `prom-client` publicado com o nome novo pela org `prometheus`; o `prom-client` está depreciado no npm). Mesma API.
@@ -79,7 +78,7 @@
      - **Métrica nova:** crie a métrica uma vez, num provider singleton, com `registers: [metricsRegistry.registry]`. Use o nome da semconv do OTel quando existir; senão, prefixe com `metricsRegistry.prefix`. Labels só com valores de conjunto fechado (nunca id, URL, tenant ou usuário).
      - **`GET /health/live`:** só diz que o processo responde. Não toca em dependência.
      - **`GET /health/ready`:** roda em paralelo todo `HealthIndicator` (abstract class com `name` e `check()`), cada um limitado por `HEALTH_CHECK_TIMEOUT_MS` (default `1000`). Responde `200 { status: "ok", checks: { mongodb: "up", postgres: "up", redis: "up" } }` ou `503 { status: "error", checks: { …, redis: "down" } }`, no formato de probe, fora do Problem Details ([ADR-0033](../decisions/0033-probes-de-saude-fora-do-problem-details.md)). O corpo nunca traz mensagem do driver. O motivo (`timeout` ou o `name` do erro) vai para a linha canônica do 503 (`level: error`) em `healthCheckFailures`, junto com `healthChecks`.
-     - **Indicadores:** `postgres` (`SELECT 1` no `rootClient`), `mongodb` (`ping`) e `redis` (`PING`), em `src/shared/infra/http/health/indicators/`. O Nest não tem multi-provider, então o `ReadinessService` descobre no boot, via `DiscoveryService`, todo provider singleton que estende `HealthIndicator`, e falha se dois tiverem o mesmo `name`. Indicador novo (ex.: Kafka na T4.01) = uma classe que estende `HealthIndicator` nos `providers` do próprio módulo.
+     - **Indicadores:** `postgres` (`SELECT 1` no `rootClient`), `mongodb` (`ping`) e `redis` (`PING`), em `src/shared/infra/http/health/indicators/`. O Nest não tem multi-provider, então o `ReadinessService` descobre no boot, via `DiscoveryService`, todo provider singleton que estende `HealthIndicator`, e falha se dois tiverem o mesmo `name`. Indicador novo = uma classe que estende `HealthIndicator` nos `providers` do próprio módulo.
      - **Timeout:** os drivers não aceitam cancelamento. A promise pendente é abandonada (`runWithTimeout`), com a rejeição tardia engolida (nunca *unhandled rejection*) e o timer sempre limpo.
      - **Worker (T4.03a):** o `main.worker.ts` expõe em `WORKER_PORT` (default `3100`) só `/health/live`, `/health/ready` (os mesmos indicadores) e `/metrics`, pelo mesmo Fastify da API (`configureHttpPlatform`). Sem CORS, `/docs`, rate limit nem rotas de módulo: o resto responde `404` em Problem Details. São dois alvos de scrape em produção, a API e o worker. As métricas têm os mesmos nomes nos dois, e quem os separa é o `job`/`instance` do scrape. Os logs de ciclo de vida também são os mesmos `app.*`, distinguidos pelo campo `service`. Com `RUN_WORKERS_IN_API=true` (desenvolvimento), o trabalho do worker roda dentro da API e aparece no `/metrics` dela.
      - **Limite conhecido:** o `otel-lgtm` recebe só OTLP e não faz scrape do `/metrics`. Por isso o painel de latência do dashboard ainda fica vazio em dev (follow-up).
