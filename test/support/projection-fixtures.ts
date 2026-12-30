@@ -10,6 +10,12 @@ import { type Either, left, right } from "@/shared/core/logic/either";
 import { MongoReadService } from "@/shared/infra/database/mongodb/mongo-read.service";
 import { PrismaService } from "@/shared/infra/database/prisma/prisma.service";
 import { AppendProjector } from "@/shared/infra/messaging/projection/append-projector";
+import {
+  type GroupDocument,
+  GroupStateProjector,
+  type GroupView,
+  type PagedGroupView,
+} from "@/shared/infra/messaging/projection/group-state-projector";
 import { StateProjector } from "@/shared/infra/messaging/projection/state-projector";
 import {
   type WidgetCreatedV1,
@@ -20,8 +26,8 @@ import {
 import { ownerQuery } from "./outbox-rows";
 
 /**
- * One consumer of each kind (T4.13a): a view of state, a log and a subscriber
- * without a base class. The test creates their tables in its own schema.
+ * One consumer of each kind (T4.13a, T4.13b): a view of state, a group of
+ * documents, a log and a subscriber without a base class. The test creates their tables in its own schema.
  */
 export const createProjectionTables = async (): Promise<void> => {
   await ownerQuery(
@@ -71,8 +77,103 @@ export class WidgetViewProjector extends StateProjector<WidgetView> {
   }
 }
 
+export const WIDGET_GROUP_VIEW = "example_organization_widget_views";
+export const WIDGET_COUNTER_VIEW = "example_organization_counter_views";
+export const WIDGET_GROUP_CONSUMER = "example.organization-widgets-projector";
+
+export interface WidgetCounterView {
+  readonly organizationId: string;
+  readonly widgetCount: number;
+}
+
+interface WidgetRow extends WidgetView {
+  readonly id: string;
+}
+
+const toGroupDocument = ({
+  id,
+  ...content
+}: WidgetRow): GroupDocument<WidgetView> => ({ content, id });
+
+/** Two views of the same group, the organization (ADR-0040). */
+@Injectable()
+@IntegrationEventConsumer({ name: WIDGET_GROUP_CONSUMER })
+export class OrganizationWidgetsProjector extends GroupStateProjector {
+  /** Small on purpose: the tests need groups larger than a batch. */
+  protected override readonly batchSize = 2;
+
+  protected readonly widgets: PagedGroupView<WidgetView> = {
+    collection: WIDGET_GROUP_VIEW,
+    groupField: "organizationId",
+    loadByIds: async (organizationId, ids) => {
+      const rows = await this.prisma.client.$queryRaw<WidgetRow[]>`
+        SELECT id::text, organization_id::text AS "organizationId", title
+          FROM example_widgets
+         WHERE organization_id = ${organizationId}::uuid
+           AND id = ANY(${ids}::uuid[])`;
+      return rows.map(toGroupDocument);
+    },
+    loadPage: async (organizationId, { after, limit }) => {
+      const rows = await this.prisma.client.$queryRaw<WidgetRow[]>`
+        SELECT id::text, organization_id::text AS "organizationId", title
+          FROM example_widgets
+         WHERE organization_id = ${organizationId}::uuid
+           AND (${after}::uuid IS NULL OR id > ${after}::uuid)
+         ORDER BY example_widgets.id
+         LIMIT ${limit}`;
+      return rows.map(toGroupDocument);
+    },
+  };
+
+  /** One document per group, with the group key as `_id`. */
+  protected readonly counters: GroupView<WidgetCounterView> = {
+    collection: WIDGET_COUNTER_VIEW,
+    groupField: "organizationId",
+    loadByIds: async (organizationId) => {
+      const [row] = await this.prisma.client.$queryRaw<{ count: number }[]>`
+        SELECT count(*)::int AS count FROM example_widgets
+         WHERE organization_id = ${organizationId}::uuid`;
+      const widgetCount = row?.count ?? 0;
+      return widgetCount === 0
+        ? []
+        : [{ content: { organizationId, widgetCount }, id: organizationId }];
+    },
+  };
+
+  private readonly prisma: PrismaService;
+
+  constructor(mongo: MongoReadService, prisma: PrismaService) {
+    super(mongo);
+    this.prisma = prisma;
+  }
+
+  /** Affects one widget and the counter. */
+  @OnIntegrationEvent(widgetCreatedV1, {
+    orderingKey: ({ payload }) => payload.organizationId,
+  })
+  async onCreated(event: WidgetCreatedV1, delivery: DeliveryInfo) {
+    await this.refreshDocuments(delivery, this.widgets, [event.aggregateId]);
+    return this.refreshDocuments(delivery, this.counters, [
+      delivery.orderingKey,
+    ]);
+  }
+
+  /** Stands for an event that affects the whole group. */
+  @OnIntegrationEvent(widgetRenamedV1, {
+    orderingKey: ({ payload }) => payload.organizationId,
+  })
+  async onRenamed(_event: WidgetRenamedV1, delivery: DeliveryInfo) {
+    await this.refreshGroup(delivery, this.widgets);
+    return this.refreshDocuments(delivery, this.counters, [
+      delivery.orderingKey,
+    ]);
+  }
+}
+
 export const WIDGET_LOG = "example_widget_logs";
 export const WIDGET_LOG_CONSUMER = "example.widget-log-projector";
+
+export const MASKED_TITLE = "Masked";
 
 export interface WidgetLogEntry {
   readonly title: string;
@@ -91,6 +192,12 @@ export class WidgetLogProjector extends AppendProjector<WidgetLogEntry> {
       title: event.payload.title,
       widgetId: event.aggregateId,
     });
+  }
+
+  /** Maintenance (ADR-0040): a fixed value, never the one of the event. */
+  @OnIntegrationEvent(widgetRenamedV1)
+  onRenamed(event: WidgetRenamedV1) {
+    return this.mask({ widgetId: event.aggregateId }, { title: MASKED_TITLE });
   }
 }
 

@@ -31,7 +31,7 @@ src/modules/billing/
 │       │   └── mappers/                         # PrismaSubscriptionMapper (toDomain / toPrisma)
 │       └── mongodb/                             # READ SIDE (MongoDB Views Desnormalizadas)
 │           ├── repositories/                    # MongoBillingReadRepository
-│           ├── projectors/                      # Evento -> view no MongoDB (billing-overview.projector.ts, estendem StateProjector ou AppendProjector)
+│           ├── projectors/                      # Evento -> view no MongoDB (billing-overview.projector.ts, estendem StateProjector, GroupStateProjector ou AppendProjector)
 │           └── schemas/                         # Índices e validação da collection (billing_overview_views)
 │
 ├── presentation/                                # PORTA DE ENTRADA (HTTP / Webhooks)
@@ -43,7 +43,7 @@ src/modules/billing/
 └── billing.module.ts                            # Declara providers internos e exporta APENAS o BillingFacadeContract
 ```
 
-> **Projectors, subscribers e assinatura de eventos** ([ADR-0038](../decisions/0038-posicao-de-projectors-e-subscribers-e-assinatura-de-topicos.md), [ADR-0039](../decisions/0039-entrega-de-integration-events-por-fila-no-postgres.md), [ADR-0040](../decisions/0040-projector-com-varios-documentos-por-evento.md)): o projector é adaptador do read side, fica em `infra/persistence/mongodb/projectors/` e estende `StateProjector` (view de estado: relê a chave e substitui o documento, ou os documentos do grupo) ou `AppendProjector` (log: `_id = eventId`). O subscriber de Integration Event fica em `application/subscribers/`, não tem classe base, não importa `infra/` e faz efeitos no PostgreSQL só via `UnitOfWork`. Os dois assinam eventos só com `@IntegrationEventConsumer({ name: "<ctx>.<nome-kebab>" })` na classe e `@OnIntegrationEvent(contract)` nos métodos; não existe `presentation/consumers/`. Exemplos em [04-cqrs-and-events.md](./04-cqrs-and-events.md), §5.3 e §5.8.
+> **Projectors, subscribers e assinatura de eventos** ([ADR-0038](../decisions/0038-posicao-de-projectors-e-subscribers-e-assinatura-de-topicos.md), [ADR-0039](../decisions/0039-entrega-de-integration-events-por-fila-no-postgres.md), [ADR-0040](../decisions/0040-projector-com-varios-documentos-por-evento.md)): o projector é adaptador do read side, fica em `infra/persistence/mongodb/projectors/` e estende `StateProjector` (view de estado: relê a chave e substitui o documento), `GroupStateProjector` (o mesmo para os documentos de um grupo) ou `AppendProjector` (log: `_id = eventId`). O subscriber de Integration Event fica em `application/subscribers/`, não tem classe base, não importa `infra/` e faz efeitos no PostgreSQL só via `UnitOfWork`. Os dois assinam eventos só com `@IntegrationEventConsumer({ name: "<ctx>.<nome-kebab>" })` na classe e `@OnIntegrationEvent(contract)` nos métodos; não existe `presentation/consumers/`. Exemplos em [04-cqrs-and-events.md](./04-cqrs-and-events.md), §5.3 e §5.8.
 
 As bases ficam em [src/shared/infra/messaging/projection/](../../src/shared/infra/messaging/projection/). O handler só escolhe o que chamar:
 
@@ -71,7 +71,7 @@ export class WidgetLogProjector extends AppendProjector<WidgetLogEntry> {
 }
 ```
 
-O exemplo completo, com o subscriber, está em [projection-fixtures.ts](../../test/support/projection-fixtures.ts).
+O exemplo completo, com o projector de grupo e o subscriber, está em [projection-fixtures.ts](../../test/support/projection-fixtures.ts).
 
 ## Regras de Dependência entre Camadas
 

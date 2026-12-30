@@ -117,7 +117,7 @@ flowchart LR
 | [T4.12a](./tasks/T4.12a-delivery-observability.md) | Observabilidade: linha canônica `event.delivery.*`, span CONSUMER, métricas da fila e painel do Grafana | T4.11b | 0006, 0013, 0032, 0039 | ✅ |
 | [T4.12b](./tasks/T4.12b-outbox-cleanup-and-redrive.md) | Operação: limpeza do Outbox em lotes (`OUTBOX_RETENTION_DAYS`) e `pnpm events:redrive` | T4.09, T4.03a | 0012, 0013, 0039 | ✅ |
 | [T4.13a](./tasks/T4.13a-state-and-append-projectors.md) | `StateProjector` + `AppendProjector` (Mongo) e padrão de subscriber sem classe base | T4.11b, T3.06 | 0030, 0038, 0039 | ✅ |
-| [T4.13b](./tasks/T4.13b-group-projector-and-maintenance.md) | Projector de grupo (vários documentos por evento) e handlers de manutenção no `AppendProjector` | T4.13a | 0039, 0040 | 📝 |
+| [T4.13b](./tasks/T4.13b-group-projector-and-maintenance.md) | Projector de grupo (vários documentos por evento) e handlers de manutenção no `AppendProjector` | T4.13a | 0039, 0040 | ✅ |
 | [T4.14](./tasks/T4.14-event-pipeline-e2e.md) | Teste e2e do pipeline completo (exatamente uma vez, idempotência, `FAILED`, redrive e ordem) com um módulo `example` descartável | T4.11c, T4.12a, T4.12b, T4.13a | 0030, 0038, 0039 | 📝 |
 
 ## F5 — Gateways compartilhados e integrações
