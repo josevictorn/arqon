@@ -32,6 +32,7 @@ Boilerplate SaaS em **NestJS + Fastify** com DDD, Clean/Hexagonal Architecture e
 - IDs de entidades, agregados e eventos são **UUIDv7 gerados no domínio** (`UniqueEntityID`); nunca `autoincrement`, `uuid()` do banco ou UUIDv4 (ADR-0014).
 - JWT só com **EdDSA (Ed25519) via `jose`**, atrás de `TokenEncrypterGateway`; o refresh token é opaco, nunca JWT. Proibido `HS256`/`RS256` (ADR-0015).
 - O tenant ativo vem **por requisição** (`:orgId` ou header `X-Organization-Id`, validado no Redis pelo Guard); nunca do JWT nem do body (ADR-0016).
+- Toda rota exige login; rota pública só com `@Public()`. Guard nunca importa de `src/modules/` (usa as portas de `src/shared/application/auth/`), e erro ao consultar sessão ou permissão nega o acesso (ADR-0042).
 - Isolamento multi-tenant em 3 camadas: Guard + CASL, `organizationId` explícito em todo `where` de repositório e PostgreSQL RLS via `set_config('app.current_tenant_id', …, true)` (equivale a `SET LOCAL`) aplicado pelo `UnitOfWork` (ADR-0017).
 - `IntegrationEvent` segue o envelope do ADR-0019; `eventId`, `tenantId`, `correlationId`, `traceparent` e `actor` são preenchidos via `AsyncLocalStorage`, nunca à mão.
 - Contratos de evento nascem em Zod (`defineIntegrationEventContract`) e mudança incompatível = novo `.vN` no nome do evento; o snapshot de JSON Schema no repositório pega mudanças acidentais (ADR-0023, ADR-0039).

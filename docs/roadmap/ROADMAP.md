@@ -124,14 +124,21 @@ flowchart LR
 
 **Saída da fase:** adapters reais + fakes para teste; autenticação/autorização base pronta.
 
+> **Detalhada em 2026-12-30.** T5.01, T5.03, T5.04 e T5.06 foram quebradas para caber em PRs de até ~400 linhas. O detalhamento revelou três decisões, aceitas no mesmo dia: [0042](../decisions/0042-guards-de-autenticacao-e-portas-de-autorizacao.md) (guards e portas de autorização), [0043](../decisions/0043-contrato-do-payment-gateway.md) (contrato do `PaymentGateway`) e [0044](../decisions/0044-envio-e-templates-de-email.md) (e-mail e templates). **Paralelismo:** T5.01a, T5.02 e T5.04a podem começar já; T5.04b e T5.05 andam juntas depois dela.
+
 | ID | Task | Depende de | ADRs | Status |
 |---|---|---|---|---|
-| T5.01 | `Argon2Hasher` + `JwtEncrypter` (`EdDSA`/`Ed25519` via `jose`) + `AesGcmCipher` (MFA) | F3 | 0015 | ☐ |
-| T5.02 | `S3StorageAdapter` (S3-compatible; RustFS local, `forcePathStyle` via `S3_FORCE_PATH_STYLE`) + presigned URLs + `FakeStorage` | T3.10 | 0005, 0021 | ☐ |
-| T5.03 | `NodemailerAdapter` (Mailpit) + templates i18n + `FakeMail` | T3.10, T3.03 | 0005 | ☐ |
-| T5.04 | Payment: contrato + factory + Stripe adapter + ACL + `FakePaymentGateway` | T3.10 | 0005 | ☐ |
-| T5.05 | Asaas adapter + ACL + resolução explícita do provedor na Factory | T5.04 | 0005 | ☐ |
-| T5.06 | Auth infra: JWT guard, `@CurrentUser`, `@CurrentTenant` (`:orgId` / `X-Organization-Id`), `TenantAbilityFactory`, `PoliciesGuard` | T5.01, T3.07 | 0015, 0016 | ☐ |
+| [T5.01a](./tasks/T5.01a-password-hasher-and-cipher.md) | Hash de senha (`Argon2Hasher`) e cifra simétrica (`AesGcmCipher`) | F3 | 0010, 0015 | 📝 |
+| [T5.01b](./tasks/T5.01b-jwt-encrypter.md) | `JwtEncrypter`: access token EdDSA (Ed25519) com rotação de chaves | T5.01a | 0014, 0015 | 📝 |
+| [T5.02](./tasks/T5.02-s3-storage.md) | `S3StorageAdapter`, URLs pré-assinadas e `FakeStorage` | T3.10 | 0005, 0011, 0021, 0035 | 📝 |
+| [T5.03a](./tasks/T5.03a-mail-gateway-smtp.md) | `MailGateway`, adapter SMTP (`nodemailer`) e `FakeMail` | T5.02 | 0005, 0035, 0044 | 📝 |
+| [T5.03b](./tasks/T5.03b-mail-templates-i18n.md) | Templates de e-mail transacionais em `en` e `pt-BR` | T5.03a, T3.03 | 0044 | 📝 |
+| [T5.04a](./tasks/T5.04a-payment-gateway-contract.md) | Contrato `PaymentGateway`, factory e `FakePaymentGateway` | T3.10 | 0005, 0035, 0043 | 📝 |
+| [T5.04b](./tasks/T5.04b-stripe-adapter.md) | Adapter do Stripe e ACL | T5.04a | 0005, 0035, 0043 | 📝 |
+| [T5.05](./tasks/T5.05-asaas-adapter.md) | Adapter do Asaas e ACL | T5.04a | 0005, 0035, 0043 | 📝 |
+| [T5.06a](./tasks/T5.06a-jwt-auth-guard.md) | `JwtAuthGuard` global, `@Public()` e `@CurrentUser()` | T5.01b, T3.07 | 0015, 0016, 0029, 0042 | 📝 |
+| [T5.06b](./tasks/T5.06b-tenant-context-guard.md) | `TenantContextGuard` e `@CurrentTenant()` | T5.06a | 0016, 0017, 0042 | 📝 |
+| [T5.06c](./tasks/T5.06c-casl-policies-guard.md) | `TenantAbilityFactory`, `@CheckPolicies()` e `PoliciesGuard` (CASL) | T5.06b | 0010, 0016, 0017, 0042 | 📝 |
 
 ## F6 — Módulo `iam` (módulo de referência)
 
@@ -158,7 +165,7 @@ PRD: [billing/prd.md](../modules/billing/prd.md) · Spec: [billing/spec.md](../m
 |---|---|---|---|---|
 | T7.01 | Domínio: Catálogo declarativo `plans.catalog.ts` (`FREE` + `FLAT_RATE`), `Plan`, `Subscription`, `Invoice`, `Money`, `SubscriptionDomainFactory`, `SubscriptionPricingStrategy` e `ProrationCalculator` + RLS migrations | F6 | 0014, 0017, 0018 | ☐ |
 | T7.02 | Seed idempotente do catálogo de planos + `ListAvailablePlansQuery` (`GET /billing/plans`) + subscribers `OnOrganizationCreatedSubscriber` (assinatura `Free` local) e `OnOrganizationDeletedSubscriber` | T7.01 | 0018, 0039 | ☐ |
-| T7.03 | `CreateCheckoutSessionCommand` (`PaymentGatewayFactory`: Stripe / Asaas) | T7.01, T5.04 | 0005 | ☐ |
+| T7.03 | `CreateCheckoutSessionCommand` (`PaymentGatewayFactory`: Stripe / Asaas) | T7.01, T5.04b | 0005 | ☐ |
 | T7.04 | `ChangeSubscriptionPlanCommand` (proteção de downgrade contra quota + pró-rata) + `CancelSubscriptionCommand` (`cancelAtPeriodEnd`) + `ReactivateSubscriptionCommand` | T7.02 | 0018 | ☐ |
 | T7.05 | `ProcessPaymentWebhookCommand` (assinatura criptográfica + idempotência `payment_webhook_events` + emissão de `billing.invoice.paid.v1`, `billing.invoice.payment_failed.v1` e `billing.subscription.updated.v1`) | T7.02, T5.05 | 0018 | ☐ |
 | T7.06 | `BillingOverviewProjector` + `GetBillingOverviewQuery` | T7.02 | 0018, 0039 | ☐ |
@@ -175,7 +182,7 @@ PRD: [tenancy/prd.md](../modules/tenancy/prd.md) · Spec: [tenancy/spec.md](../m
 | T8.03 | Cargos customizados (`CreateCustomRole`, `UpdateRolePermissions`, `DeleteCustomRole` com bloqueio de cargo em uso) + invalidação de cache Redis | T8.02 | — | ☐ |
 | T8.04 | Membros: `AssignRolesToMember` + `TransferOwnership` + `RemoveMember` + `LeaveOrganization` + `OnUserAnonymizedSubscriber` | T8.02 | 0039 | ☐ |
 | T8.05 | Convites: `InviteMember` (`BillingFacade`) + `ResendInvite` + `CancelInvite` (CASL Nível 2) + `AcceptInvite` (`UnitOfWork`) + `GetInvitePreviewByToken` | T8.02, T7.07 | — | ☐ |
-| T8.06 | CASL + RLS ponta a ponta: hidratação Redis, guard Nível 1 (`requireMfa`), `subject()` Nível 2, suíte de testes de tentativa de vazamento cross-tenant | T8.03, T5.06 | 0016, 0017 | ☐ |
+| T8.06 | CASL + RLS ponta a ponta: hidratação Redis, guard Nível 1 (`requireMfa`), `subject()` Nível 2, suíte de testes de tentativa de vazamento cross-tenant | T8.03, T5.06c | 0016, 0017 | ☐ |
 | T8.07 | `OrganizationMembersProjector` + `MemberProfilesProjector` + `OrganizationRolesProjector` + queries (`ListMyOrganizations`, `GetOrganizationDetails`, `FetchOrganizationMembers`, `FetchOrganizationRoles`) | T8.02 | 0039, 0040 | ☐ |
 | T8.08 | `TenancyFacade` (`getMemberAuthorizationContext`, `getOrganizationSummary`, `getOrganizationsWhereUserIsSoleOwner`, `getOrganizationOwnerUserIds`, `countActiveMembers`) | T8.02 | — | ☐ |
 
@@ -187,7 +194,7 @@ PRD: [notifications/prd.md](../modules/notifications/prd.md) · Spec: [notificat
 |---|---|---|---|---|
 | T9.01 | Domínio (`Notification`, `NotificationPreference`, `NotificationCategory`) + Commands (`SendNotification`, `MarkNotificationAsRead`, `MarkAllNotificationsAsRead`, `UpdateNotificationPreferences`) + `GetNotificationPreferencesQuery` | F8 | 0014 | ☐ |
 | T9.02 | `NotificationsInboxProjector` (`user_notifications_views` + `user_notification_counters_views` + TTL 90d) + `FetchUserNotificationsQuery` (i18n tardia + cursor) | T9.01 | 0039, 0040 | ☐ |
-| T9.03 | Subscribers: `TransactionalAuthEmailsSubscriber`, `OrganizationInviteEmailSubscriber`, `SecurityAlertsNotificationSubscriber`, `BillingAlertsNotificationSubscriber`, `TeamActivityNotificationSubscriber` e `OnUserAnonymizedNotificationsSubscriber` | T9.01, T5.03 | 0005, 0039 | ☐ |
+| T9.03 | Subscribers: `TransactionalAuthEmailsSubscriber`, `OrganizationInviteEmailSubscriber`, `SecurityAlertsNotificationSubscriber`, `BillingAlertsNotificationSubscriber`, `TeamActivityNotificationSubscriber` e `OnUserAnonymizedNotificationsSubscriber` | T9.01, T5.03b | 0005, 0039 | ☐ |
 
 ## F10 — Módulo `audit`
 

@@ -2,6 +2,8 @@
 
 > **Papel do PostgreSQL ([ADR-0031](../decisions/0031-papel-de-runtime-postgres-sem-bypassrls.md)):** a aplicação conecta com um papel `NOSUPERUSER NOBYPASSRLS` (`DATABASE_URL`). Só as migrations usam o owner (`DATABASE_MIGRATION_URL`). Sem isso, o RLS do [ADR-0017](../decisions/0017-isolamento-multi-tenant-rls.md) seria ignorado.
 
+> **Guards ([ADR-0042](../decisions/0042-guards-de-autenticacao-e-portas-de-autorizacao.md)):** toda rota exige login, exceto as marcadas com `@Public()`. A ordem é `JwtAuthGuard` → `TenantContextGuard` → `RateLimitGuard` (globais) → `PoliciesGuard` (rotas com `@CheckPolicies`). Sessão revogada e permissões chegam por portas em `src/shared/application/auth/`, e erro ao consultá-las nega o acesso.
+
 # 7. Segurança, Multi-Tenancy, Autenticação e Autorização (CASL)
 
 ## 7.1. Autenticação e Criptografia

@@ -183,6 +183,8 @@ export abstract class BillingFacadeContract {
 
 ### 4.2. Contrato do Gateway de Pagamento (`src/integrations/payment/`)
 
+> O [ADR-0043](../../decisions/0043-contrato-do-payment-gateway.md) prevalece sobre o código abaixo: acrescenta valor, intervalo e `idempotencyKey`, faz todo método devolver `Either` e define `NormalizedPaymentWebhookEvent`. A T5.04a atualiza este trecho.
+
 ```typescript
 export type PaymentProvider = 'stripe' | 'asaas'
 

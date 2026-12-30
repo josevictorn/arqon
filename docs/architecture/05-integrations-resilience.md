@@ -9,6 +9,8 @@ Toda chamada para fora da aplicação (Gateways de Pagamento, ERPs, APIs governa
 2. **ACL Mapper**: Classe estática que converte o JSON externo (ex: Stripe `Stripe.Invoice`) para o DTO do nosso contrato, protegendo o domínio contra mudanças na API de terceiros.
 3. **Provider Factory**: Resolve de forma explícita qual provedor configurado/solicitado utilizar (ex: `stripe` ou `asaas`), **sem troca automática por Circuit Breaker** (ver [ADR-0005](../decisions/0005-biblioteca-de-resiliencia.md)).
 
+> **Pagamento ([ADR-0043](../decisions/0043-contrato-do-payment-gateway.md)):** todo método do `PaymentGateway` devolve `Either`, a `idempotencyKey` vem do use case, e as tentativas automáticas do SDK ficam desligadas: só o `@Resilient` repete.
+
 ## 6.2. Pipeline de Resiliência (`cockatiel` + decorator `@Resilient`)
 Nenhuma chamada HTTP externa é feita "crua". Aplicamos políticas compostas via `@Resilient('<integration>')` na seguinte ordem:
 

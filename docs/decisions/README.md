@@ -25,7 +25,7 @@ Este é o **lugar único** para entender *por que* o boilerplate é como é. Lei
 | [0013](./0013-estrategia-de-logging-canonical-logs-e-custo.md) | Estratégia de logging: Canonical Log Lines (Wide Events), taxonomia e controle de custo | ✅ Aceito (complementado por 0032, 0034 e 0039) | — | 2026-11-01 |
 | [0014](./0014-identificadores-uuidv7.md) | Padronizar identificadores com UUIDv7 gerados no domínio (`UniqueEntityID`) | ✅ Aceito | — | 2026-11-01 |
 | [0015](./0015-jwt-assimetrico-eddsa-ed25519.md) | Assinatura de JWT assimétrica com EdDSA (Ed25519) via `jose` e Refresh Token Rotation | ✅ Aceito | — | 2026-11-01 |
-| [0016](./0016-resolucao-tenant-ativo-por-requisicao.md) | Resolução do Tenant ativo por requisição (`:orgId` / `X-Organization-Id` validado no Redis) | ✅ Aceito | — | 2026-11-01 |
+| [0016](./0016-resolucao-tenant-ativo-por-requisicao.md) | Resolução do Tenant ativo por requisição (`:orgId` / `X-Organization-Id` validado no Redis) | ✅ Aceito (complementado por 0042) | — | 2026-11-01 |
 | [0017](./0017-isolamento-multi-tenant-rls.md) | Isolamento Multi-Tenant com Defesa em Profundidade (Aplicação + CASL + PostgreSQL RLS) | ✅ Aceito | — | 2026-11-01 |
 | [0018](./0018-taxonomia-eventos-billing-e-catalogo-planos.md) | Taxonomia de eventos do `billing` (`invoice.paid` + `subscription.updated`) e catálogo `FREE` + `FLAT_RATE` extensível | ✅ Aceito | — | 2026-11-01 |
 | [0019](./0019-envelope-integration-event.md) | Envelope padronizado de `IntegrationEvent` preenchido via `AsyncLocalStorage` | ✅ Aceito (complementado por 0023 e 0039) | — | 2026-11-01 |
@@ -51,6 +51,9 @@ Este é o **lugar único** para entender *por que* o boilerplate é como é. Lei
 | [0039](./0039-entrega-de-integration-events-por-fila-no-postgres.md) | Entregar Integration Events por fila no PostgreSQL (`event_deliveries`, fan-out no `UnitOfWork`, worker com `LISTEN/NOTIFY` + `SKIP LOCKED`), sem Kafka; projectors relendo estado (`StateProjector` / `AppendProjector`) | ✅ Aceito (complementado por 0040) | — | 2026-12-29 |
 | [0040](./0040-projector-com-varios-documentos-por-evento.md) | Projector que afeta vários documentos por evento usa a chave do grupo (`organizationId`, `recipientUserId`) como `orderingKey` e relê os documentos; handlers de manutenção no `AppendProjector` | ✅ Aceito | — | 2026-12-30 |
 | [0041](./0041-modulo-http-separado-do-modulo-do-contexto.md) | Separar o módulo HTTP: controllers em `<ctx>-http.module.ts` (só a API carrega) e todo o resto em `<ctx>.module.ts` (API e worker) | ✅ Aceito | — | 2026-12-30 |
+| [0042](./0042-guards-de-autenticacao-e-portas-de-autorizacao.md) | Guards globais negam por padrão (`@Public()` libera) e leem sessão revogada e permissões por portas em `shared/application/auth/` | ✅ Aceito | — | 2026-12-30 |
+| [0043](./0043-contrato-do-payment-gateway.md) | Contrato do `PaymentGateway` neutro entre Stripe e Asaas: valor e intervalo, `idempotencyKey`, `Either` e evento de webhook normalizado | ✅ Aceito | — | 2026-12-30 |
+| [0044](./0044-envio-e-templates-de-email.md) | E-mail com `nodemailer`, templates tipados em TypeScript e textos no `nestjs-i18n` | ✅ Aceito | — | 2026-12-30 |
 
 Legenda: ✅ Aceito · ⏳ Proposto · ❌ Rejeitado · ♻️ Substituído
 

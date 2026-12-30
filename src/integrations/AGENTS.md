@@ -18,9 +18,9 @@ Todo I/O com terceiros (pagamento, e-mail, storage, JWT, APIs externas) mora aqu
 - Factory **explícita e determinística** (config/parâmetro). **Sem fallback automático** de provedor quando o circuito abre: falha rápido (ADR-0005).
 - Todo método do adapter que faz I/O usa `@Resilient("<dominio>.<provedor>")` (bulkhead → circuit breaker → retry → timeout via `cockatiel`, `src/shared/infra/resilience/`). Chamada "crua" é bug. Mesma chave e mesmos overrides em todos os métodos do provedor (dividem bulkhead e circuito). **Último** parâmetro `signal?: AbortSignal` (sem default em nenhum parâmetro), repassado ao `fetch`/SDK, ou o timeout não cancela de verdade. Exemplo em [05 §6.2](../../docs/architecture/05-integrations-resilience.md).
 - Só `TransientIntegrationError` (`fromHttpStatus` 429/5xx, `timeout`, `network`) repete e abre o circuito; 4xx de negócio vira erro do contrato. Não capture `IntegrationUnavailableError`/`TransientIntegrationError`: o filtro responde `503` (ADR-0035). `new Adapter()` no unit roda o método cru; a política se testa pelo `ResilienceRegistry` (sem decorator: `registry.execute(integration, operation, (signal) => …)`).
-- Erros do provedor viram erros tipados do contrato (com `code` + `i18nKey`), não exceções do SDK.
+- Erros do provedor viram erros tipados do contrato (com `code` + `i18nKey`), não exceções do SDK. Pagamento: todo método devolve `Either`; `idempotencyKey` vem do use case; retry do SDK desligado; evento de webhook desconhecido vira `IGNORED` (ADR-0043).
 - JWT: `jose` com `EdDSA`/Ed25519, `kid` no header e chaves de `JWT_*` do env, atrás de `TokenEncrypterGateway` (ADR-0015).
-- Credenciais só por env validado; nada de segredo em código ou teste.
+- Credenciais só por env validado; nada de segredo em código ou teste. E-mail: só `mail/providers/` importa `nodemailer`; textos em `i18n/locales/`, variável escapada no HTML; endereço, assunto e argumentos nunca vão para log ou erro (ADR-0044).
 
 ## Testes
 - Unit dos módulos usam Fake Gateways (`test/fakes/`), nunca o adapter real.
