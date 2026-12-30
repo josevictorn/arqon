@@ -4,7 +4,7 @@
 
 1. **Distributed Tracing (OpenTelemetry SDK — ver [ADR-0006](../decisions/0006-observabilidade.md))**:
    - O SDK do OpenTelemetry inicializa antes do NestJS (`instrumentation.ts`), instrumentando automaticamente **Fastify**, **NestJS Core (Controllers/Guards/Interceptors/Pipes)**, **Prisma (PostgreSQL)**, **MongoDB Driver** e **Redis (ioredis)**.
-   - Quando um Command grava um evento no `Outbox`, o `traceparent` atual vai no envelope. O worker de entregas abre um span `CONSUMER` (`<eventName> process`) filho desse `traceparent`, então o trace segue do request até o **Projector** e a view no **MongoDB** na mesma linha do tempo do Grafana Tempo ([ADR-0039](../decisions/0039-entrega-de-integration-events-por-fila-no-postgres.md); a implementar na T4.12a).
+   - Quando um Command grava um evento no `Outbox`, o `traceparent` atual vai no envelope. O worker de entregas abre um span `CONSUMER` (`<eventName> process`) filho desse `traceparent`, então o trace segue do request até o **Projector** e a view no **MongoDB** na mesma linha do tempo do Grafana Tempo ([ADR-0039](../decisions/0039-entrega-de-integration-events-por-fila-no-postgres.md)). O span envolve a transação inteira da entrega, tem status de erro em qualquer desfecho que não seja sucesso e traz `messaging.system` (`postgresql`), `messaging.operation.type` (`process`), `messaging.destination.name` (evento), `messaging.consumer.group.name` (consumidor) e `messaging.message.id` (`eventId`).
    - **Implementação (T3.08b):**
      - **Carregamento:** `src/instrumentation.ts` sobe o `NodeSDK` antes do `main`, por preload: `pnpm start` = `node --require ./dist/instrumentation.js dist/main.js`; `pnpm dev` = `nest start --watch --exec "node --require ./dist/instrumentation.js"`. As instrumentações patcheiam `@nestjs/core`, `fastify`, `mongodb` e `ioredis` no primeiro `require`: um import desses antes do SDK desliga os spans em silêncio. O `test/scripts/instrumentation-preload.spec.ts` garante que o preload não carrega nenhum deles e que, depois dele, `ioredis` e o `NestFactory` saem patcheados.
      - **Env:** o preload valida o env com o mesmo `loadEnv()` do `main` (`.env` + schema Zod), já que roda antes do `EnvModule`. `OTEL_SDK_DISABLED=true` desliga tudo (é o default nos testes); env inválida não sobe SDK (o `main` reporta). `service.name` = `OTEL_SERVICE_NAME` (default `${APP_SLUG}-api`, ou `${APP_SLUG}-worker` com `PROCESS_ROLE=worker`, definida pelos scripts do worker). Export OTLP `http/protobuf` em lote para `${OTEL_EXPORTER_OTLP_ENDPOINT}/v1/traces`; headers (`OTEL_EXPORTER_OTLP_HEADERS`), sampler e limites seguem as variáveis `OTEL_*` padrão, lidas pelo próprio SDK. Traces e, com `OTEL_LOGS_EXPORTER=otlp`, logs (T3.08d, §2). Métricas ficam com o `/metrics` da T3.08c.
@@ -18,7 +18,7 @@
    - **Canonical Log Lines (Wide Events):** em vez de espalhar múltiplos `logger.info` por Controller, Use Case e Repository, cada unidade de trabalho emite **1 única linha canônica rica** no encerramento da fronteira, enriquecida durante a execução via `LogContextPort` (`AsyncLocalStorage`).
    - **Os 4 pontos estratégicos de emissão (`info`/`warn`/`error`):**
      1. **Fronteira HTTP (`CanonicalHttpLogInterceptor` + `GlobalDomainExceptionFilter`):** 1 log `event: "http.request.completed"` por requisição (com `method`, `route`, `statusCode`, `durationMs`, `tenantId`, `userId`, `errorCode`, `slow`). Auto-log bruto de entrada/saída do Fastify fica desativado.
-     2. **Fronteira de entrega de eventos (worker, [ADR-0039](../decisions/0039-entrega-de-integration-events-por-fila-no-postgres.md); a implementar na T4.12a):** 1 log por tentativa de entrega: `event.delivery.completed` (`info`), `event.delivery.failed` (`warn`, nova tentativa agendada) ou `event.delivery.dead` (`error`, a entrega virou `FAILED`). Projectors e subscribers não logam: enriquecem essa linha com `LogContextPort.set()`.
+     2. **Fronteira de entrega de eventos (worker, [ADR-0039](../decisions/0039-entrega-de-integration-events-por-fila-no-postgres.md)):** 1 log por tentativa de entrega: `event.delivery.completed` (`info`), `event.delivery.failed` (`warn`, nova tentativa agendada), `event.delivery.dead` (`error`, a entrega virou `FAILED`) ou `event.delivery.lease_lost` (`warn`, outro worker assumiu a entrega). Projectors e subscribers não logam: enriquecem essa linha com `LogContextPort.set()`.
      3. **Fronteira de Resiliência (`ResilienceRegistry`):** loga apenas transições de Circuit Breaker (`resilience.circuit_breaker.opened | half_open | closed`), retries agendados (`resilience.retry.scheduled`) e timeouts (`resilience.timeout`).
      4. **Ciclo de Vida (`main.ts` / `main.worker.ts`):** startup, graceful shutdown e erros fatais de boot.
    - **Regras por camada:**
@@ -65,9 +65,39 @@
        "msg": "POST /v1/organizations/:id 201"
      }
      ```
+   - **Schema da linha canônica de entrega (T4.12a)** (`canonical-delivery-log.ts`, emitida pelo `EventDeliveryExecutor`):
+
+     ```jsonc
+     {
+       "level": "warn",
+       "widgetId": "…",                      // atributos do LogContextPort (nunca sobrescrevem os campos abaixo)
+       "event": "event.delivery.failed",     // completed | failed | dead | lease_lost
+       "consumer": "billing.example",        // nome persistido do consumidor
+       "eventName": "example.widget.created.v1",
+       "eventId": "0190…",
+       "deliveryId": "0190…",
+       "schemaVersion": 1,                   // null se o envelope não foi validado (idem correlationId e tenantId)
+       "attempt": 2,
+       "durationMs": 12,
+       "correlationId": "0190…",
+       "tenantId": "0190…",
+       "traceId": "4bf9…4736",               // o do traceparent do envelope; null sem SDK
+       "spanId": "00f0…02b7",                // span CONSUMER; null sem SDK
+       "error": "PrismaClientKnownRequestError [P2002]", // só nomes e códigos, como em last_error; ausente em completed
+       "nextAttemptAt": "2026-12-30T12:00:04.000Z",      // só em failed; null se a falha não pôde ser gravada
+       "reason": "max_attempts",             // só em dead: max_attempts | invalid_envelope | no_handler | non_retryable
+       "err": { "type": "Error", "message": "…", "stack": "…" } // só em dead
+     }
+     ```
+
+     A mensagem do erro só sai em `dead`: em `failed` ela se repetiria a cada tentativa e pode ter dado pessoal. Se o PostgreSQL cai antes de a falha ser gravada, a linha sai com `nextAttemptAt: null` (a entrega volta quando o *lease* expira), junto do `event.worker.failed`.
 3. **Métricas & Healthchecks (Prometheus + Grafana)**:
    - Endpoint `/metrics` para Prometheus (latência HTTP p95/p99, taxa de abertura de Circuit Breakers e fila de entregas).
-   - **Fila de entregas (a implementar na T4.12a)**, por consumidor: `event_deliveries_pending`, `event_delivery_oldest_pending_age_seconds` (o atraso dos Projectors), `event_deliveries_failed` e `event_delivery_duration_seconds`.
+   - **Fila de entregas (T4.12a)**, com o prefixo `${APP_SLUG}_` e só nos processos com o `WorkersModule`:
+     - `event_delivery_duration_seconds` (histograma, `consumer` e `outcome`): duração de cada execução.
+     - `event_deliveries_pending`, `event_delivery_oldest_pending_age_seconds` (o atraso dos Projectors, contado do `occurred_at` do evento) e `event_deliveries_failed` (gauges, `consumer`): lidos no *scrape* com uma consulta agregada, limite de 2 s e cache de 5 s. Se a consulta falha, ficam os últimos valores e sai um `warn` `event.queue_metrics.failed`.
+     - A tabela é uma só: todo worker expõe os mesmos gauges. Agregue com `max by (consumer)`, nunca `sum`.
+     - `consumer="unknown"` soma as entregas de consumidores que não existem mais no código. Ninguém as processa: valor acima de zero pede ação (ou é um deploy em andamento).
    - Endpoints `/health/live` e `/health/ready` verificando PostgreSQL, MongoDB e Redis.
    - Em dev local, o container `grafana/otel-lgtm` entrega Collector, Loki, Tempo, Prometheus e Grafana com dashboard de APM provisionado.
    - **Implementação (T3.08c):**

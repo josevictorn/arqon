@@ -58,6 +58,15 @@ export interface ClaimedDelivery {
 /** What identifies one claim of one delivery. */
 export type DeliveryClaim = Pick<ClaimedDelivery, "attempts" | "id">;
 
+/** What `fail` did to the delivery. */
+export type RecordedFailure =
+  /** Another attempt is scheduled. */
+  | { readonly nextAttemptAt: Date; readonly status: "retrying" }
+  /** `FAILED`: nobody takes it again without a redrive. */
+  | { readonly status: "dead" }
+  /** Nothing: the delivery belongs to another claim now. */
+  | { readonly status: "lease_lost" };
+
 @Injectable()
 export class EventDeliveryQueue {
   private readonly leaseMs: number;
@@ -145,24 +154,31 @@ export class EventDeliveryQueue {
     { attempts, id }: DeliveryClaim,
     error: unknown,
     { retryable }: { readonly retryable: boolean }
-  ): Promise<void> {
+  ): Promise<RecordedFailure> {
     const lastError = describeDeliveryError(error);
     if (!retryable || attempts >= this.maxAttempts) {
-      await this.prisma.rootClient.$executeRaw`
+      const dead = await this.prisma.rootClient.$queryRaw<{ id: string }[]>`
         UPDATE event_deliveries
            SET status = 'FAILED', failed_at = now(), last_error = ${lastError}
          WHERE id = ${id}::uuid
            AND attempts = ${attempts}
-           AND status = 'PENDING'`;
-      return;
+           AND status = 'PENDING'
+        RETURNING id`;
+      return { status: dead.length === 0 ? "lease_lost" : "dead" };
     }
-    await this.prisma.rootClient.$executeRaw`
+    const [retry] = await this.prisma.rootClient.$queryRaw<
+      { nextAttemptAt: Date }[]
+    >`
       UPDATE event_deliveries
          SET last_error = ${lastError},
              next_attempt_at = now()
                + ${backoffMs(attempts)}::double precision * interval '1 millisecond'
        WHERE id = ${id}::uuid
          AND attempts = ${attempts}
-         AND status = 'PENDING'`;
+         AND status = 'PENDING'
+      RETURNING next_attempt_at AS "nextAttemptAt"`;
+    return retry === undefined
+      ? { status: "lease_lost" }
+      : { nextAttemptAt: retry.nextAttemptAt, status: "retrying" };
   }
 }

@@ -1,5 +1,4 @@
 import { Test, type TestingModule } from "@nestjs/testing";
-import { context, propagation, ROOT_CONTEXT } from "@opentelemetry/api";
 import {
   afterAll,
   afterEach,
@@ -14,6 +13,7 @@ import {
   type RequestContext,
   RequestContextPort,
 } from "@/shared/application/context/request-context.port";
+import { LogContextPort } from "@/shared/application/logging/log-context.port";
 import { NonRetryableEventError } from "@/shared/application/messaging/non-retryable-event.error";
 import { UnitOfWork } from "@/shared/application/unit-of-work";
 import { UniqueEntityID } from "@/shared/core/domain/unique-entity-id";
@@ -25,11 +25,15 @@ import { RequestContextModule } from "@/shared/infra/context/request-context.mod
 import { PrismaModule } from "@/shared/infra/database/prisma/prisma.module";
 import { PrismaService } from "@/shared/infra/database/prisma/prisma.service";
 import { UnitOfWorkModule } from "@/shared/infra/database/unit-of-work.module";
+import { LoggingModule } from "@/shared/infra/observability/logging/logging.module";
+import { LOG_DESTINATION } from "@/shared/infra/observability/logging/root-logger";
 import { drainEventDeliveries } from "@/test/support/drain-event-deliveries";
 import { ScriptedWidgetConsumer } from "@/test/support/event-consumer-fixtures";
 import { widgetCreatedV1 } from "@/test/support/event-contracts/widget-events.contract";
+import { LogCapture } from "@/test/support/log-capture";
 import { getTestSchema, withOwnerClient } from "@/test/support/postgres";
 import { MessagingModule } from "../messaging.module";
+import { EventDeliveryQueue } from "./event-delivery.queue";
 
 const HANDLER_TIMEOUT_MS = 1000;
 const CONSUMER = "example.widget-scripted";
@@ -65,6 +69,7 @@ const effects = async () =>
   );
 
 describe("EventDeliveryExecutor (int)", () => {
+  const capture = new LogCapture();
   let moduleRef: TestingModule;
   let consumer: ScriptedWidgetConsumer;
   let prisma: PrismaService;
@@ -104,16 +109,21 @@ describe("EventDeliveryExecutor (int)", () => {
   beforeAll(async () => {
     await ownerQuery("CREATE TABLE delivery_probe (label text NOT NULL)");
     vi.stubEnv("EVENT_HANDLER_TIMEOUT_MS", String(HANDLER_TIMEOUT_MS));
+    vi.stubEnv("LOG_LEVEL", "info");
     moduleRef = await Test.createTestingModule({
       imports: [
         EnvModule,
         PrismaModule,
         RequestContextModule,
+        LoggingModule,
         UnitOfWorkModule,
         MessagingModule,
       ],
       providers: [ScriptedWidgetConsumer],
-    }).compile();
+    })
+      .overrideProvider(LOG_DESTINATION)
+      .useValue(capture.stream)
+      .compile();
     await moduleRef.init();
     consumer = moduleRef.get(ScriptedWidgetConsumer);
     prisma = moduleRef.get(PrismaService);
@@ -129,6 +139,7 @@ describe("EventDeliveryExecutor (int)", () => {
     await ownerQuery("DELETE FROM event_deliveries");
     await ownerQuery("DELETE FROM outbox_events");
     await ownerQuery("DELETE FROM delivery_probe");
+    capture.clear();
   });
 
   afterEach(() => {
@@ -188,29 +199,6 @@ describe("EventDeliveryExecutor (int)", () => {
         isAggregate: true,
       });
       expect(tenantSetting).toEqual([{ value: "SYSTEM_BYPASS" }]);
-    });
-
-    it("makes the traceparent of the envelope the active trace context", async () => {
-      const traceparent =
-        "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01";
-      const extracted = ROOT_CONTEXT.setValue(Symbol("trace"), traceparent);
-      const extract = vi
-        .spyOn(propagation, "extract")
-        .mockReturnValue(extracted);
-      const activate = vi.spyOn(context, "with");
-      const script = vi.fn(() => Promise.resolve(right(undefined)));
-      consumer.script = script;
-      await publish();
-      await ownerQuery(
-        "UPDATE outbox_events SET payload = jsonb_set(payload::jsonb, '{traceparent}', to_jsonb($1::text))",
-        [traceparent]
-      );
-
-      await drainEventDeliveries(moduleRef);
-
-      expect(script).toHaveBeenCalledTimes(1);
-      expect(extract).toHaveBeenCalledWith(ROOT_CONTEXT, { traceparent });
-      expect(activate).toHaveBeenCalledWith(extracted, expect.any(Function));
     });
 
     it("joins an execute of the handler to the transaction of the delivery", async () => {
@@ -433,5 +421,153 @@ describe("EventDeliveryExecutor (int)", () => {
     await expect(
       drainEventDeliveries(moduleRef, { maxRounds: 5 })
     ).rejects.toThrow("after 5 rounds");
+  });
+
+  describe("canonical log line (T4.12a)", () => {
+    const deliveryLines = () =>
+      capture.lines.filter(({ event }) =>
+        String(event).startsWith("event.delivery.")
+      );
+
+    const identity = {
+      attempt: 1,
+      consumer: CONSUMER,
+      correlationId,
+      deliveryId: expect.any(String),
+      durationMs: expect.any(Number),
+      eventId: expect.any(String),
+      eventName: widgetCreatedV1.eventName,
+      schemaVersion: widgetCreatedV1.schemaVersion,
+      tenantId: organizationId,
+    };
+
+    it("logs a success, with what the handler set but never over its own fields", async () => {
+      consumer.script = () => {
+        moduleRef
+          .get(LogContextPort)
+          .set({ consumer: "spoofed", widgetId: "w-1" });
+        return Promise.resolve(right(undefined));
+      };
+      await publish();
+
+      await drainEventDeliveries(moduleRef);
+
+      expect(deliveryLines()).toEqual([
+        expect.objectContaining({
+          ...identity,
+          event: "event.delivery.completed",
+          level: "info",
+          widgetId: "w-1",
+        }),
+      ]);
+      expect(deliveryLines()[0]).not.toHaveProperty("error");
+    });
+
+    it("logs a retry with its date, without the message of the error", async () => {
+      consumer.script = () =>
+        Promise.resolve(left(new Error("ana@example.com is a duplicate")));
+      await publish();
+
+      await drainEventDeliveries(moduleRef);
+
+      const [line] = deliveryLines();
+      expect(deliveryLines()).toHaveLength(1);
+      expect(line).toMatchObject({
+        ...identity,
+        error: "Error",
+        event: "event.delivery.failed",
+        level: "warn",
+      });
+      const [row] = await ownerQuery<{ nextAttemptAt: Date }>(
+        `SELECT next_attempt_at AS "nextAttemptAt" FROM event_deliveries`
+      );
+      expect(line?.nextAttemptAt).toBe(row?.nextAttemptAt.toISOString());
+      expect(line).not.toHaveProperty("err");
+      expect(capture.raw).not.toContain("ana@example.com");
+    });
+
+    it("logs FAILED by attempts with the stack, once", async () => {
+      const max = moduleRef.get(EnvService).get("EVENT_DELIVERY_MAX_ATTEMPTS");
+      consumer.script = () => Promise.resolve(left(new Error("never")));
+      await publish();
+
+      await drainEventDeliveries(moduleRef, { skipBackoff: true });
+
+      expect(deliveryLines().map(({ event }) => event)).toEqual([
+        ...Array.from({ length: max - 1 }, () => "event.delivery.failed"),
+        "event.delivery.dead",
+      ]);
+      expect(deliveryLines().at(-1)).toMatchObject({
+        ...identity,
+        attempt: max,
+        err: { message: "never", stack: expect.any(String) },
+        error: "Error",
+        level: "error",
+        reason: "max_attempts",
+      });
+    });
+
+    it("logs an invalid envelope without trusting its fields", async () => {
+      await publish();
+      await ownerQuery(
+        `UPDATE outbox_events SET payload = payload - 'correlationId'`
+      );
+
+      await drainEventDeliveries(moduleRef);
+
+      expect(deliveryLines()).toEqual([
+        expect.objectContaining({
+          ...identity,
+          correlationId: null,
+          event: "event.delivery.dead",
+          level: "error",
+          reason: "invalid_envelope",
+          schemaVersion: null,
+          tenantId: null,
+        }),
+      ]);
+    });
+
+    it("logs a lost lease", async () => {
+      consumer.script = async () => {
+        await ownerQuery(
+          "UPDATE event_deliveries SET attempts = attempts + 1, next_attempt_at = now() + interval '1 minute'"
+        );
+        return right(undefined);
+      };
+      await publish();
+
+      await drainEventDeliveries(moduleRef);
+
+      expect(deliveryLines()).toEqual([
+        expect.objectContaining({
+          ...identity,
+          error: "DeliveryLeaseLostError",
+          event: "event.delivery.lease_lost",
+          level: "warn",
+        }),
+      ]);
+    });
+
+    it("keeps the error of the handler when the failure cannot be recorded", async () => {
+      consumer.script = () => Promise.resolve(left(new TypeError("boom")));
+      vi.spyOn(EventDeliveryQueue.prototype, "fail").mockRejectedValue(
+        new Error("PostgreSQL is down")
+      );
+      await publish();
+
+      await expect(drainEventDeliveries(moduleRef)).rejects.toThrow(
+        "PostgreSQL is down"
+      );
+
+      expect(deliveryLines()).toEqual([
+        expect.objectContaining({
+          ...identity,
+          error: "TypeError",
+          event: "event.delivery.failed",
+          nextAttemptAt: null,
+        }),
+      ]);
+    });
   });
 });

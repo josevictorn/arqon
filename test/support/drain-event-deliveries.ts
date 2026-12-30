@@ -1,14 +1,28 @@
 import type { INestApplicationContext } from "@nestjs/common";
+import { Registry } from "@prometheus-io/client";
+import type pino from "pino";
 import { IntegrationEventSubscriptions } from "@/shared/application/messaging/integration-event-subscriptions";
 import { EnvService } from "@/shared/infra/config/env.service";
 import { AlsRequestContext } from "@/shared/infra/context/als-request-context";
 import { PrismaService } from "@/shared/infra/database/prisma/prisma.service";
 import { PrismaUnitOfWork } from "@/shared/infra/database/prisma/prisma-unit-of-work";
 import { EventDeliveryExecutor } from "@/shared/infra/messaging/delivery/event-delivery.executor";
+import { EventDeliveryMetrics } from "@/shared/infra/messaging/delivery/event-delivery.metrics";
 import { EventDeliveryQueue } from "@/shared/infra/messaging/delivery/event-delivery.queue";
+import { ROOT_LOGGER } from "@/shared/infra/observability/logging/root-logger";
 import { getTestSchema, withOwnerClient } from "./postgres";
 
 const DEFAULT_MAX_ROUNDS = 1000;
+
+/** Metrics nobody scrapes: the `/metrics` of the app does not change. */
+const unscrapedMetrics = (): EventDeliveryMetrics => {
+  const registry = new Registry();
+  return new EventDeliveryMetrics({
+    metrics: () => registry.metrics(),
+    prefix: "",
+    registry,
+  });
+};
 
 export interface DrainEventDeliveriesOptions {
   /** One round runs one delivery. Beyond it, assume a cycle of events. */
@@ -21,7 +35,8 @@ export interface DrainEventDeliveriesOptions {
  * Runs the due event deliveries in this process, one at a time, until none is
  * left (T4.11b): a deterministic stand-in for the `EventDeliveryWorker`. Works
  * without the `WorkersModule`; do not call it while a worker runs on the same
- * schema. Without `skipBackoff`, a failed delivery is tried once.
+ * schema. It writes the same canonical lines, so the app needs the
+ * `LoggingModule`. Without `skipBackoff`, a failed delivery is tried once.
  *
  * @returns how many attempts ran.
  * @throws Error after `maxRounds` attempts with deliveries still due.
@@ -41,7 +56,9 @@ export const drainEventDeliveries = async (
     subscriptions,
     app.get(PrismaUnitOfWork),
     app.get(AlsRequestContext),
-    env
+    env,
+    app.get<pino.Logger>(ROOT_LOGGER, { strict: false }),
+    unscrapedMetrics()
   );
 
   return await withOwnerClient(getTestSchema().migrationUrl, async (owner) => {

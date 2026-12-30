@@ -1,6 +1,12 @@
 import { createRequire } from "node:module";
 import { resolve } from "node:path";
-import { context, logs, trace } from "@opentelemetry/api";
+import {
+  context,
+  logs,
+  propagation,
+  type TextMapPropagator,
+  trace,
+} from "@opentelemetry/api";
 import { AsyncLocalStorageContextManager } from "@opentelemetry/context-async-hooks";
 import { registerInstrumentations } from "@opentelemetry/instrumentation";
 import {
@@ -54,7 +60,17 @@ registerInstrumentations({
 // `require` here patches the class the app then imports (same module object).
 // Production preloads with `--require`, where every load is a `require`
 // (`test/scripts/instrumentation-preload.spec.ts`).
-createRequire(resolve(process.cwd(), "package.json"))("ioredis");
+const requireFromRoot = createRequire(resolve(process.cwd(), "package.json"));
+requireFromRoot("ioredis");
+
+// `NodeSDK` registers this propagator by default (the `traceparent` of the
+// envelope, T4.12a), but does not export it: taken from its own dependency.
+const { W3CTraceContextPropagator } = createRequire(
+  requireFromRoot.resolve("@opentelemetry/sdk-node")
+)("@opentelemetry/core") as {
+  W3CTraceContextPropagator: new () => TextMapPropagator;
+};
+propagation.setGlobalPropagator(new W3CTraceContextPropagator());
 
 export const finishedSpans = (): ReadableSpan[] =>
   spanExporter.getFinishedSpans();

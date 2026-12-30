@@ -371,9 +371,13 @@ describe("EventDeliveryQueue (int)", () => {
     it("schedules the next attempt with backoff", async () => {
       const id = await enqueue(A, "key");
 
-      await queue.fail(await claimOrThrow(), BOOM, RETRYABLE);
+      const recorded = await queue.fail(await claimOrThrow(), BOOM, RETRYABLE);
 
       const row = await rowOf(id);
+      expect(recorded).toEqual({
+        nextAttemptAt: expect.any(Date),
+        status: "retrying",
+      });
       expect(row).toMatchObject({
         attempts: 1,
         failedAt: null,
@@ -399,7 +403,9 @@ describe("EventDeliveryQueue (int)", () => {
       });
 
       await makeDue(id);
-      await queue.fail(await claimOrThrow(), BOOM, RETRYABLE);
+      await expect(
+        queue.fail(await claimOrThrow(), BOOM, RETRYABLE)
+      ).resolves.toEqual({ status: "dead" });
       expect(await rowOf(id)).toMatchObject({
         attempts: max,
         failedAt: expect.any(Date),
@@ -412,7 +418,9 @@ describe("EventDeliveryQueue (int)", () => {
     it("marks FAILED on the first attempt when not retryable", async () => {
       const id = await enqueue(A, "key");
 
-      await queue.fail(await claimOrThrow(), BOOM, { retryable: false });
+      await expect(
+        queue.fail(await claimOrThrow(), BOOM, { retryable: false })
+      ).resolves.toEqual({ status: "dead" });
 
       expect(await rowOf(id)).toMatchObject({ attempts: 1, status: "FAILED" });
     });
@@ -425,7 +433,9 @@ describe("EventDeliveryQueue (int)", () => {
         await makeDue(id);
         await claimOrThrow(otherQueue);
 
-        await queue.fail(old, BOOM, { retryable });
+        await expect(queue.fail(old, BOOM, { retryable })).resolves.toEqual({
+          status: "lease_lost",
+        });
 
         const row = await rowOf(id);
         expect(row).toMatchObject({

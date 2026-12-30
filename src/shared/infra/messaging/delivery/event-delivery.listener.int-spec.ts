@@ -17,6 +17,7 @@ import { RequestContextModule } from "@/shared/infra/context/request-context.mod
 import { PrismaModule } from "@/shared/infra/database/prisma/prisma.module";
 import { UnitOfWorkModule } from "@/shared/infra/database/unit-of-work.module";
 import { LoggingModule } from "@/shared/infra/observability/logging/logging.module";
+import { MetricsModule } from "@/shared/infra/observability/metrics/metrics.module";
 import { ScriptedWidgetConsumer } from "@/test/support/event-consumer-fixtures";
 import { widgetCreatedV1 } from "@/test/support/event-contracts/widget-events.contract";
 import { getTestSchema, withOwnerClient } from "@/test/support/postgres";
@@ -91,6 +92,7 @@ describe("EventDeliveryListener (int)", () => {
         EnvModule,
         RequestContextModule,
         LoggingModule,
+        MetricsModule,
         PrismaModule,
         UnitOfWorkModule,
         MessagingModule,
