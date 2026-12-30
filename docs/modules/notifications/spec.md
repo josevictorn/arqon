@@ -5,7 +5,7 @@
 - **Status:** ✅ Especificado
 - **PRD:** [`./prd.md`](./prd.md)
 - **Fase do roadmap:** F9
-- **ADRs relevantes:** [0005](../../decisions/0005-biblioteca-de-resiliencia.md), [0009](../../decisions/0009-domain-events-e-unit-of-work.md), [0014](../../decisions/0014-identificadores-uuidv7.md), [0039](../../decisions/0039-entrega-de-integration-events-por-fila-no-postgres.md), [0040](../../decisions/0040-projector-com-varios-documentos-por-evento.md) (⏳ Proposto)
+- **ADRs relevantes:** [0005](../../decisions/0005-biblioteca-de-resiliencia.md), [0009](../../decisions/0009-domain-events-e-unit-of-work.md), [0014](../../decisions/0014-identificadores-uuidv7.md), [0039](../../decisions/0039-entrega-de-integration-events-por-fila-no-postgres.md), [0040](../../decisions/0040-projector-com-varios-documentos-por-evento.md)
 
 ---
 
@@ -71,7 +71,7 @@ Sem classe base ([ADR-0039](../../decisions/0039-entrega-de-integration-events-p
 
 ### 3.4. Read Models / Projectors (`src/modules/notifications/infra/persistence/mongodb/projectors/` — [ADR-0038](../../decisions/0038-posicao-de-projectors-e-subscribers-e-assinatura-de-topicos.md))
 
-> ⏳ **Depende do [ADR-0040](../../decisions/0040-projector-com-varios-documentos-por-evento.md) (Proposto).** O projector grava vários documentos por evento, usando o destinatário como grupo.
+> **Projector de grupo ([ADR-0040](../../decisions/0040-projector-com-varios-documentos-por-evento.md)).** O projector grava vários documentos por evento, usando o destinatário como grupo.
 
 | Projector | Base | Collection MongoDB | Chave do documento / `orderingKey` | Fonte do estado | Eventos consumidos | Comportamento |
 |---|---|---|---|---|---|---|

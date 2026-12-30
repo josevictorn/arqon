@@ -1,6 +1,6 @@
 # ADR-0039: Entregar Integration Events por uma fila no PostgreSQL, sem Kafka
 
-- **Status:** Aceito
+- **Status:** Aceito — complementado por [ADR-0040](./0040-projector-com-varios-documentos-por-evento.md) (`orderingKey` = chave do grupo quando um evento afeta vários documentos)
 - **Data:** 2026-12-29
 - **Aceito em:** 2026-12-29
 - **Decisores:** José Victor

@@ -1,9 +1,10 @@
 # ADR-0040: Usar a chave do grupo como `orderingKey` quando um evento afeta vários documentos
 
-- **Status:** Proposto — ⏳ aguardando decisão
+- **Status:** Aceito
 - **Data:** 2026-12-30
+- **Aceito em:** 2026-12-30
 - **Decisores:** José Victor
-- **Tasks relacionadas:** T4.07c (origem); bloqueia T4.13, T8.07, T9.02 e T10.01
+- **Tasks relacionadas:** T4.07c (origem), T4.13, T8.07, T9.02, T10.01
 - **Complementa:** [ADR-0039](./0039-entrega-de-integration-events-por-fila-no-postgres.md), item 7
 - **Docs afetados:** [04-cqrs-and-events.md](../architecture/04-cqrs-and-events.md) §5.3, [src/modules/AGENTS.md](../../src/modules/AGENTS.md), [catálogo de eventos](../events/catalog.md), specs de [tenancy](../modules/tenancy/spec.md), [notifications](../modules/notifications/spec.md) e [audit](../modules/audit/spec.md), [T4.13](../roadmap/tasks/T4.13-state-and-append-projectors.md)
 
@@ -49,9 +50,7 @@ Ex.: um documento por organização com todos os membros.
 
 ## Decisão
 
-⏳ Aguardando decisão.
-
-**Recomendação:** Opção A, com estas regras:
+**Opção A, aceita em 2026-12-30** conforme a recomendação. Mantém a garantia de ordem do ADR-0039 sem evento novo nem controle de versão. O custo aceito é uma fila única por grupo. Regras:
 
 1. O caso de um documento por chave não muda: `orderingKey` = `_id`, `replaceOne` ou `deleteOne`.
 2. Num projector de grupo, cada documento guarda o campo do grupo. O handler informa quais documentos reler (alguns ids ou o grupo inteiro). A base faz `replaceOne` com upsert dos que existem no PG e apaga os que sumiram.
@@ -66,9 +65,9 @@ Ex.: um documento por organização com todos os membros.
   - fila única por organização ou por usuário em cada projector;
   - releitura do grupo inteiro em `organization.updated`, que deve ser feita em lotes e pode exigir rever `EVENT_HANDLER_TIMEOUT_MS` em organizações muito grandes;
   - uma leitura a mais nas queries que mostram perfil de membro.
-- **Ações decorrentes (no aceite):**
+- **Ações decorrentes** (✅ feitas no aceite):
   - incluir o projector de grupo e a manutenção no escopo e nos testes da T4.13, e adicionar este ADR aos dela;
-  - atualizar `04-cqrs-and-events.md` §5.3 e `src/modules/AGENTS.md`;
+  - atualizar `04-cqrs-and-events.md` §5.3, `03-module-anatomy.md`, o glossário e as regras do `AGENTS.md` (raiz e `src/modules`);
   - remover as marcas "depende do ADR-0040" das specs, do catálogo e do ROADMAP.
 
 ## Regras para a IA

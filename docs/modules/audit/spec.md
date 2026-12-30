@@ -5,7 +5,7 @@
 - **Status:** ✅ Especificado
 - **PRD:** [`./prd.md`](./prd.md)
 - **Fase do roadmap:** F10
-- **ADRs relevantes:** [0014](../../decisions/0014-identificadores-uuidv7.md), [0016](../../decisions/0016-resolucao-tenant-ativo-por-requisicao.md), [0018](../../decisions/0018-taxonomia-eventos-billing-e-catalogo-planos.md), [0019](../../decisions/0019-envelope-integration-event.md), [0039](../../decisions/0039-entrega-de-integration-events-por-fila-no-postgres.md), [0040](../../decisions/0040-projector-com-varios-documentos-por-evento.md) (⏳ Proposto)
+- **ADRs relevantes:** [0014](../../decisions/0014-identificadores-uuidv7.md), [0016](../../decisions/0016-resolucao-tenant-ativo-por-requisicao.md), [0018](../../decisions/0018-taxonomia-eventos-billing-e-catalogo-planos.md), [0019](../../decisions/0019-envelope-integration-event.md), [0039](../../decisions/0039-entrega-de-integration-events-por-fila-no-postgres.md), [0040](../../decisions/0040-projector-com-varios-documentos-por-evento.md)
 
 ---
 
@@ -37,7 +37,7 @@
 
 ### 3.1. Projectors (`src/modules/audit/infra/persistence/mongodb/projectors/` — [ADR-0038](../../decisions/0038-posicao-de-projectors-e-subscribers-e-assinatura-de-topicos.md))
 
-> ⏳ **Depende do [ADR-0040](../../decisions/0040-projector-com-varios-documentos-por-evento.md) (Proposto)** nos handlers de manutenção: os que apagam ou mascaram logs já gravados.
+> Os handlers marcados como **manutenção** apagam ou mascaram logs já gravados, conforme o [ADR-0040](../../decisions/0040-projector-com-varios-documentos-por-evento.md).
 
 | Projector | Base | Collection MongoDB | Chave do documento / `orderingKey` | Fonte do estado | Eventos consumidos | Comportamento |
 |---|---|---|---|---|---|---|

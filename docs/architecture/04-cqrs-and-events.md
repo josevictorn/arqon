@@ -128,9 +128,18 @@ export class BillingOverviewProjector extends StateProjector<BillingOverviewView
 }
 ```
 
-- **`orderingKey` = chave do documento.** Todos os handlers que alimentam uma view usam a mesma chave; é ela que impede duas gravações concorrentes no mesmo documento. Se uma view precisar mesmo de chaves diferentes, a spec do módulo justifica a exceção e define uma guarda de versão.
-- **Uma view, um projector:** o `replaceOne` substitui o documento inteiro.
+- **`orderingKey` = chave do documento.** Todos os handlers que alimentam uma view usam a mesma chave; é ela que impede duas gravações concorrentes no mesmo documento. Se o evento afeta vários documentos, a chave é a do grupo dono deles (abaixo).
+- **Uma view, um projector:** o `replaceOne` substitui o documento inteiro. Um projector pode ser dono de mais de uma view, se todas usarem a mesma chave.
 - A escrita no MongoDB acontece durante a transação da entrega, mas não faz parte dela. Se o commit falhar depois do `replaceOne`, a entrega volta e o documento é relido e regravado.
+
+### Eventos que afetam vários documentos ([ADR-0040](../decisions/0040-projector-com-varios-documentos-por-evento.md), a implementar na T4.13)
+
+Marcar todas as notificações como lidas ou renomear uma organização afeta muitos documentos com uma só entrega. Nesse caso, a `orderingKey` é a chave do **grupo** dono dos documentos (`organizationId`, `recipientUserId`):
+
+- Cada documento pertence a um único grupo e guarda o campo dele. Todos os handlers que o gravam usam essa chave, então duas entregas nunca gravam o mesmo documento em paralelo.
+- O handler informa o que reler: alguns ids ou o grupo inteiro. A base substitui os documentos que existem no PostgreSQL e apaga os que sumiram. Grupos grandes são relidos em lotes.
+- Dado que muda por outra chave não é copiado para dentro do grupo: vai para uma view própria, e a query combina as duas. Ex.: `member_profile_views`, por `userId`, no `tenancy`.
+- **Custo:** as entregas de um grupo andam em fila, e uma entrega em backoff segura as seguintes. Não emita um evento por documento para contornar isso.
 
 ### `AppendProjector` (a implementar na T4.13)
 
@@ -145,6 +154,8 @@ export class PersonalSecurityAuditLogProjector extends AppendProjector<SecurityA
   }
 }
 ```
+
+Um `AppendProjector` também pode ter handlers de **manutenção**, que apagam ou mascaram logs já gravados (ex.: `iam.user.anonymized.v1` no `audit`). Eles são idempotentes e usam valores fixos ou relidos, nunca deltas. Se a chave da manutenção diferir da chave dos logs, a spec do módulo descreve a guarda ([ADR-0040](../decisions/0040-projector-com-varios-documentos-por-evento.md)).
 
 ## 5.4. Tratamento de Consistência Eventual (`Read-Your-Own-Writes`)
 

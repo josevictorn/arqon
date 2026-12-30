@@ -51,7 +51,7 @@ O nome é gravado em cada linha de `event_deliveries`. **Renomear um consumidor 
 
 ## Eventos
 
-Na coluna de consumidores, `[campo]` é a `orderingKey` quando ela não é o `aggregateId`. O sinal † marca consumidores que gravam ou alteram vários documentos por evento e dependem do [ADR-0040](../decisions/0040-projector-com-varios-documentos-por-evento.md) (⏳ Proposto).
+Na coluna de consumidores, `[campo]` é a `orderingKey` quando ela não é o `aggregateId`. O sinal † marca consumidores que gravam ou alteram vários documentos por evento ([ADR-0040](../decisions/0040-projector-com-varios-documentos-por-evento.md)).
 
 | Evento | Produtor (Command) | Consumidores | Payload (resumo) | Status |
 |---|---|---|---|---|
