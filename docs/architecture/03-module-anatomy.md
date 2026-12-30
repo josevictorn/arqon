@@ -40,7 +40,8 @@ src/modules/billing/
 │   │   ├── dtos/                                # Zod Schemas + createZodDto (nestjs-zod)
 │   │   └── presenters/                          # SubscriptionPresenter (toHTTP)
 │
-└── billing.module.ts                            # Declara providers internos e exporta APENAS o BillingFacadeContract
+├── billing.module.ts                            # Tudo menos HTTP: use cases, repositórios, consumidores e Facade (API e worker)
+└── billing-http.module.ts                       # Só os controllers; importa o billing.module.ts (só a API)
 ```
 
 > **Projectors, subscribers e assinatura de eventos** ([ADR-0038](../decisions/0038-posicao-de-projectors-e-subscribers-e-assinatura-de-topicos.md), [ADR-0039](../decisions/0039-entrega-de-integration-events-por-fila-no-postgres.md), [ADR-0040](../decisions/0040-projector-com-varios-documentos-por-evento.md)): o projector é adaptador do read side, fica em `infra/persistence/mongodb/projectors/` e estende `StateProjector` (view de estado: relê a chave e substitui o documento), `GroupStateProjector` (o mesmo para os documentos de um grupo) ou `AppendProjector` (log: `_id = eventId`). O subscriber de Integration Event fica em `application/subscribers/`, não tem classe base, não importa `infra/` e faz efeitos no PostgreSQL só via `UnitOfWork`. Os dois assinam eventos só com `@IntegrationEventConsumer({ name: "<ctx>.<nome-kebab>" })` na classe e `@OnIntegrationEvent(contract)` nos métodos; não existe `presentation/consumers/`. Exemplos em [04-cqrs-and-events.md](./04-cqrs-and-events.md), §5.3 e §5.8.
@@ -72,6 +73,31 @@ export class WidgetLogProjector extends AppendProjector<WidgetLogEntry> {
 ```
 
 O exemplo completo, com o projector de grupo e o subscriber, está em [projection-fixtures.ts](../../test/support/projection-fixtures.ts).
+
+## Os dois módulos Nest de um contexto ([ADR-0041](../decisions/0041-modulo-http-separado-do-modulo-do-contexto.md))
+
+A API e o worker precisam dos consumidores do módulo, mas só a API pode ter as rotas dele. Por isso o HTTP fica num módulo Nest à parte:
+
+```typescript
+// billing.module.ts: importado pelo WorkerAppModule e pelo BillingHttpModule
+@Module({
+  providers: [/* use cases, repositórios, projectors, subscribers, Facade */],
+  exports: [BillingFacadeContract, CreateSubscriptionCommand /* ... */],
+})
+export class BillingModule {}
+
+// billing-http.module.ts: importado só pelo AppModule
+@Module({
+  imports: [BillingModule],
+  controllers: [CreateSubscriptionController /* ... */],
+})
+export class BillingHttpModule {}
+```
+
+- Os use cases são exportados só para o módulo HTTP do próprio contexto. Para outros módulos, a parte pública é a Facade, e o `no-cross-module` barra o resto.
+- Módulo sem rotas não tem `<ctx>-http.module.ts`: o `AppModule` importa o `<ctx>.module.ts`.
+
+Um módulo completo com essa anatomia, do controller ao projector, está em [test/support/example-module/](../../test/support/example-module/). Ele só existe para o e2e do pipeline (T4.14).
 
 ## Regras de Dependência entre Camadas
 

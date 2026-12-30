@@ -6,7 +6,7 @@ Para garantir **alta escalabilidade real** e **retirar 100% da carga de leitura 
 
 Os Integration Events vão da escrita aos consumidores por uma **fila de entregas no próprio PostgreSQL** ([ADR-0039](../decisions/0039-entrega-de-integration-events-por-fila-no-postgres.md)), sem broker.
 
-> **Estado da implementação:** o Outbox, a fila, o worker e as bases de projector já existem. Falta o e2e do pipeline completo (T4.14 do [ROADMAP](../roadmap/ROADMAP.md)).
+> **Estado da implementação:** o Outbox, a fila, o worker e as bases de projector já existem. O caminho completo é provado por [event-pipeline.e2e-spec.ts](../../test/event-pipeline.e2e-spec.ts), com o módulo de exemplo de [test/support/example-module/](../../test/support/example-module/).
 
 ## 5.1. Divisão de Responsabilidades: PostgreSQL (Write) vs. MongoDB (Read)
 
@@ -56,6 +56,17 @@ sequenceDiagram
     Mongo-->>Qry: Documento pronto
     Qry-->>UI: 200 OK
 ```
+
+Onde cada passo está no código:
+
+| Passo | Código | No módulo de exemplo |
+| :--- | :--- | :--- |
+| Command, Outbox e entregas | [prisma-unit-of-work.ts](../../src/shared/infra/database/prisma/prisma-unit-of-work.ts) | [create-widget.command.ts](../../test/support/example-module/application/use-cases/commands/create-widget.command.ts) |
+| `LISTEN` e ronda | [event-delivery.listener.ts](../../src/shared/infra/messaging/delivery/event-delivery.listener.ts), [event-delivery.worker.ts](../../src/shared/infra/messaging/delivery/event-delivery.worker.ts) | — |
+| Claim, execução e conclusão | [event-delivery.queue.ts](../../src/shared/infra/messaging/delivery/event-delivery.queue.ts), [event-delivery.executor.ts](../../src/shared/infra/messaging/delivery/event-delivery.executor.ts) | — |
+| Efeito no PostgreSQL | — | [example-widget-activity.subscriber.ts](../../test/support/example-module/application/subscribers/example-widget-activity.subscriber.ts) |
+| View no MongoDB | [state-projector.ts](../../src/shared/infra/messaging/projection/state-projector.ts) | [example-widget.projector.ts](../../test/support/example-module/infra/persistence/mongodb/projectors/example-widget.projector.ts) |
+| Query | — | [get-widget.query.ts](../../test/support/example-module/application/use-cases/queries/get-widget.query.ts) |
 
 O ciclo de vida da entrega (ordem, falhas, retry) está no [§5.7](#57-fila-de-entregas-event_deliveries).
 
@@ -300,7 +311,7 @@ O comando usa o build (`dist/`) e as mesmas variáveis de ambiente da API, com P
 
 ### Onde roda
 
-O worker é um processo próprio (`pnpm start:worker`). Em desenvolvimento, `RUN_WORKERS_IN_API=true` o executa dentro da API.
+O worker é um processo próprio (`pnpm start:worker`). Em desenvolvimento, `RUN_WORKERS_IN_API=true` o executa dentro da API. O `WorkerAppModule` importa o `<ctx>.module.ts` de cada módulo, nunca o `<ctx>-http.module.ts`: os consumidores rodam no worker, e as rotas ficam só na API ([ADR-0041](../decisions/0041-modulo-http-separado-do-modulo-do-contexto.md)).
 
 ## 5.8. Subscribers de Integration Events ([ADR-0039, item 6](../decisions/0039-entrega-de-integration-events-por-fila-no-postgres.md#decisão))
 

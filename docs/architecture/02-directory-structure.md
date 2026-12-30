@@ -103,6 +103,7 @@ saas-boilerplate/
 ├── test/                                        # Utilitários globais de teste
 │   ├── setup-unit.ts
 │   ├── setup-e2e.ts                             # Cria schema isolado no Postgres, DB isolado no Mongo e limpa Redis
+│   ├── support/                                 # createTestApp, isolamento por arquivo, fixtures e example-module/ (módulo de exemplo do e2e de eventos)
 │   ├── factories/                               # Builders de entidades e Read Models para testes
 │   └── fakes/                                   # Fake Gateways (FakePaymentGateway, FakeStorage) e FakeUnitOfWork
 ├── biome.json                                   # Configuração Biome + Ultracite

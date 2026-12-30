@@ -98,7 +98,7 @@ flowchart LR
 
 > Replanejada em 2026-12-29 pelo [ADR-0039](../decisions/0039-entrega-de-integration-events-por-fila-no-postgres.md): os Integration Events passam a ser entregues por uma fila no próprio PostgreSQL (`event_deliveries`), sem Kafka. A T4.01a fica como histórico e o código dela sai na T4.08; a T4.03a foi revisada. T4.01b, T4.02, T4.03b, T4.04a, T4.04b, T4.05a, T4.05b e T4.06 foram canceladas e os arquivos removidos (continuam no histórico do git).
 >
-> **Detalhada em 2026-12-29.** T4.07b, T4.10, T4.11 e T4.12 foram quebradas para caber em PRs de até ~400 linhas: T4.07b/c (docs de arquitetura × specs dos módulos), T4.10a/b (decorators e registro × fan-out no UoW), T4.11a/b/c (fila × executor e ronda × `LISTEN`) e T4.12a/b (observabilidade × limpeza e redrive). A T4.07c revelou o [ADR-0040](../decisions/0040-projector-com-varios-documentos-por-evento.md) (✅ Aceito em 2026-12-30), que ampliou o escopo da T4.13, por isso dividida em T4.13a (bases e subscriber) e T4.13b (grupo e manutenção). A T4.14 ainda pode revelar decisões (ver "Perguntas para o plano" dela). **Paralelismo:** depois da T4.07a, T4.07b, T4.08 e T4.09 andam juntas; depois da T4.09, T4.10a e T4.11a; depois da T4.11b, T4.11c, T4.12a e T4.13a (a T4.12b só precisa de T4.09 e T4.03a).
+> **Detalhada em 2026-12-29.** T4.07b, T4.10, T4.11 e T4.12 foram quebradas para caber em PRs de até ~400 linhas: T4.07b/c (docs de arquitetura × specs dos módulos), T4.10a/b (decorators e registro × fan-out no UoW), T4.11a/b/c (fila × executor e ronda × `LISTEN`) e T4.12a/b (observabilidade × limpeza e redrive). A T4.07c revelou o [ADR-0040](../decisions/0040-projector-com-varios-documentos-por-evento.md) (✅ Aceito em 2026-12-30), que ampliou o escopo da T4.13, por isso dividida em T4.13a (bases e subscriber) e T4.13b (grupo e manutenção). A T4.14 revelou o [ADR-0041](../decisions/0041-modulo-http-separado-do-modulo-do-contexto.md) (✅ Aceito em 2026-12-30). **F4 concluída em 2026-12-30.** **Paralelismo:** depois da T4.07a, T4.07b, T4.08 e T4.09 andam juntas; depois da T4.09, T4.10a e T4.11a; depois da T4.11b, T4.11c, T4.12a e T4.13a (a T4.12b só precisa de T4.09 e T4.03a).
 
 | ID | Task | Depende de | ADRs | Status |
 |---|---|---|---|---|
@@ -118,7 +118,7 @@ flowchart LR
 | [T4.12b](./tasks/T4.12b-outbox-cleanup-and-redrive.md) | Operação: limpeza do Outbox em lotes (`OUTBOX_RETENTION_DAYS`) e `pnpm events:redrive` | T4.09, T4.03a | 0012, 0013, 0039 | ✅ |
 | [T4.13a](./tasks/T4.13a-state-and-append-projectors.md) | `StateProjector` + `AppendProjector` (Mongo) e padrão de subscriber sem classe base | T4.11b, T3.06 | 0030, 0038, 0039 | ✅ |
 | [T4.13b](./tasks/T4.13b-group-projector-and-maintenance.md) | Projector de grupo (vários documentos por evento) e handlers de manutenção no `AppendProjector` | T4.13a | 0039, 0040 | ✅ |
-| [T4.14](./tasks/T4.14-event-pipeline-e2e.md) | Teste e2e do pipeline completo (exatamente uma vez, idempotência, `FAILED`, redrive e ordem) com um módulo `example` descartável | T4.11c, T4.12a, T4.12b, T4.13a | 0030, 0038, 0039 | 📝 |
+| [T4.14](./tasks/T4.14-event-pipeline-e2e.md) | Teste e2e do pipeline completo (exatamente uma vez, idempotência, `FAILED`, redrive e ordem) com um módulo `example` descartável | T4.11c, T4.12a, T4.12b, T4.13a | 0030, 0038, 0039, 0041 | ✅ |
 
 ## F5 — Gateways compartilhados e integrações
 

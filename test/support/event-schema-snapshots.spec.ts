@@ -44,6 +44,20 @@ describe("event schema snapshots (ADR-0039, item 8)", () => {
     );
   });
 
+  it("keeps the fixture contracts equal to their versioned files", async () => {
+    const contractsDirectory = resolve(
+      process.cwd(),
+      "test/support/event-contracts"
+    );
+
+    expect(
+      checkEventSchemas(await findEventContracts(contractsDirectory), {
+        directory: join(contractsDirectory, "__schemas__"),
+        update: process.env.UPDATE_EVENT_SCHEMAS === "1",
+      })
+    ).toEqual([]);
+  });
+
   it("fails for a contract without a file, and passes after the update", () => {
     const contracts = [widgetCreatedV1, widgetRenamedV1];
     const problems = checkEventSchemas(contracts, { directory, update: false });
