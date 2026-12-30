@@ -9,6 +9,7 @@ import { HttpErrorsModule } from "@/shared/infra/http/errors/http-errors.module"
 import { HealthModule } from "@/shared/infra/http/health/health.module";
 import { RateLimitModule } from "@/shared/infra/http/rate-limit/rate-limit.module";
 import { ValidationModule } from "@/shared/infra/http/validation/validation.module";
+import { MessagingModule } from "@/shared/infra/messaging/messaging.module";
 import { WorkersModule } from "@/shared/infra/messaging/workers.module";
 import { LoggingModule } from "@/shared/infra/observability/logging/logging.module";
 import { MetricsModule } from "@/shared/infra/observability/metrics/metrics.module";
@@ -34,6 +35,7 @@ export interface AppModuleOptions {
     HealthModule,
     RateLimitModule,
     ResilienceModule,
+    MessagingModule,
   ],
 })
 export class AppModule {
