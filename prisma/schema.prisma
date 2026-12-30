@@ -5,7 +5,7 @@
 // Rules (src/shared/infra/AGENTS.md):
 // - IDs are UUIDv7 generated in the domain (`UniqueEntityID`, ADR-0014):
 //   `@db.Uuid` without `@default`. Never database-generated IDs (UUID, CUID
-//   or auto-increment sequences).
+//   or auto-increment sequences). `EventDelivery.seq` is an order, not an ID.
 // - Every table with `organization_id` enables + forces RLS in its migration (ADR-0017).
 // - Tables are granted to the runtime role by `ALTER DEFAULT PRIVILEGES` (ADR-0031).
 
@@ -21,30 +21,54 @@ datasource db {
   provider = "postgresql"
 }
 
-enum OutboxStatus {
+/// A completed delivery is deleted, so there is no "done" status (ADR-0039).
+enum EventDeliveryStatus {
   PENDING
-  PUBLISHED
   FAILED
 }
 
+/// Record of the Integration Events (ADR-0039, item 1): only the envelope. The
+/// delivery state of each consumer lives in `EventDelivery`.
 model OutboxEvent {
   /// = `eventId` of the envelope (UUIDv7, ADR-0014).
-  id            String       @id @db.Uuid
-  aggregateId   String       @map("aggregate_id") @db.Uuid
-  topic         String
-  eventVersion  Int          @map("event_version")
+  id           String   @id @db.Uuid
+  aggregateId  String   @map("aggregate_id") @db.Uuid
+  eventName    String   @map("event_name")
+  /// = `schemaVersion` of the envelope (ADR-0023).
+  eventVersion Int      @map("event_version")
   /// Full `IntegrationEvent` envelope (ADR-0019).
-  payload       Json         @db.JsonB
-  /// Kafka headers (`traceparent`, `eventId`, `eventVersion`).
-  headers       Json         @db.JsonB
-  status        OutboxStatus @default(PENDING)
-  attempts      Int          @default(0)
-  lastError     String?      @map("last_error")
-  nextAttemptAt DateTime     @default(now()) @map("next_attempt_at") @db.Timestamptz(3)
-  occurredAt    DateTime     @map("occurred_at") @db.Timestamptz(3)
-  publishedAt   DateTime?    @map("published_at") @db.Timestamptz(3)
+  payload      Json     @db.JsonB
+  occurredAt   DateTime @map("occurred_at") @db.Timestamptz(3)
 
-  // `idx_outbox_pending` is a partial index (WHERE status = 'PENDING'), which
-  // Prisma cannot express: it lives in the migration SQL only.
+  deliveries EventDelivery[]
+
+  @@index([occurredAt], map: "idx_outbox_events_occurred_at")
   @@map("outbox_events")
+}
+
+/// Delivery queue (ADR-0039, item 2): one row per (event, consumer).
+/// Only `src/shared/infra/messaging/` and the `PrismaUnitOfWork` touch it.
+model EventDelivery {
+  /// UUIDv7 generated in the application (ADR-0014).
+  id            String              @id @db.Uuid
+  /// Arrival order, NOT an ID: ADR-0014 does not apply. The column is
+  /// `GENERATED ALWAYS AS IDENTITY` (see the migration) and `autoincrement()`
+  /// is the only mapping that `prisma migrate` does not report as drift.
+  seq           BigInt              @default(autoincrement())
+  eventId       String              @map("event_id") @db.Uuid
+  /// Persisted consumer name, `<ctx>.<name>`: renaming it needs a migration.
+  consumer      String
+  orderingKey   String              @map("ordering_key")
+  status        EventDeliveryStatus @default(PENDING)
+  attempts      Int                 @default(0)
+  nextAttemptAt DateTime            @default(now()) @map("next_attempt_at") @db.Timestamptz(3)
+  lastError     String?             @map("last_error")
+  failedAt      DateTime?           @map("failed_at") @db.Timestamptz(3)
+
+  event OutboxEvent @relation(fields: [eventId], references: [id], onDelete: Restrict)
+
+  // The partial indexes `idx_event_deliveries_claim`, `_ordering` and `_failed`
+  // live in the migration SQL only.
+  @@unique([eventId, consumer])
+  @@map("event_deliveries")
 }

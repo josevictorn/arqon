@@ -117,6 +117,58 @@ describe("PostgreSQL runtime role (int)", () => {
     });
   });
 
+  describe("event_deliveries (ADR-0039)", () => {
+    it("has no RLS: infrastructure table, the tenant travels in the envelope", async () => {
+      const rows = await prisma.client.$queryRaw<
+        { relforcerowsecurity: boolean; relrowsecurity: boolean }[]
+      >`SELECT relrowsecurity, relforcerowsecurity FROM pg_class WHERE oid = 'event_deliveries'::regclass`;
+
+      expect(rows).toEqual([
+        { relforcerowsecurity: false, relrowsecurity: false },
+      ]);
+    });
+
+    it("lets the runtime role insert (identity sequence), read, update and delete", async () => {
+      const eventId = UniqueEntityID.create().toString();
+      const id = UniqueEntityID.create().toString();
+      await prisma.client.outboxEvent.create({
+        data: {
+          aggregateId: UniqueEntityID.create().toString(),
+          eventName: "testing.probe.created.v1",
+          eventVersion: 1,
+          id: eventId,
+          occurredAt: new Date(),
+          payload: {},
+        },
+      });
+
+      const created = await prisma.client.eventDelivery.create({
+        data: { consumer: "testing.probe", eventId, id, orderingKey: "k" },
+      });
+      expect(created).toMatchObject({
+        attempts: 0,
+        failedAt: null,
+        lastError: null,
+        status: "PENDING",
+      });
+      expect(created.seq).toBeGreaterThan(0n);
+
+      await prisma.client.eventDelivery.update({
+        data: { attempts: 1, status: "FAILED" },
+        where: { id },
+      });
+      await expect(
+        prisma.client.eventDelivery.findUnique({ where: { id } })
+      ).resolves.toMatchObject({ attempts: 1, status: "FAILED" });
+
+      await prisma.client.eventDelivery.delete({ where: { id } });
+      await prisma.client.outboxEvent.delete({ where: { id: eventId } });
+      await expect(
+        prisma.client.eventDelivery.count({ where: { eventId } })
+      ).resolves.toBe(0);
+    });
+  });
+
   describe("test schema isolation", () => {
     it("runs inside the isolated schema of this test file", async () => {
       const [row] = await prisma.client.$queryRaw<

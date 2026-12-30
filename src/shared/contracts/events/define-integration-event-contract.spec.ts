@@ -42,18 +42,13 @@ const envelope = (
 
 describe("defineIntegrationEventContract", () => {
   describe("definition", () => {
-    it("derives topic and DLQ from the event name", () => {
+    it("exposes the definition with the literal event name", () => {
       expect(invoicePaidV1.eventName).toBe("billing.invoice.paid.v1");
-      expect(invoicePaidV1.topic).toBe("billing.invoice.paid.v1");
-      expect(invoicePaidV1.dlqTopic).toBe("billing.invoice.paid.v1.dlq");
       expect(invoicePaidV1.schemaVersion).toBe(1);
       expect(invoicePaidV1.payloadSchema).toBe(invoicePaidPayload);
       expectTypeOf(
-        invoicePaidV1.topic
+        invoicePaidV1.eventName
       ).toEqualTypeOf<"billing.invoice.paid.v1">();
-      expectTypeOf(
-        invoicePaidV1.dlqTopic
-      ).toEqualTypeOf<"billing.invoice.paid.v1.dlq">();
     });
 
     it("returns an immutable contract", () => {

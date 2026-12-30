@@ -25,7 +25,7 @@ import { buildOutboxEvent } from "./build-outbox-event";
 import type { Prisma } from "./generated/client";
 import { PrismaService } from "./prisma.service";
 
-/** Channel listened to by the `OutboxRelayWorker` (ADR-0007). */
+/** Channel listened to by the delivery worker (ADR-0039). */
 const OUTBOX_CHANNEL = "outbox_new_event";
 
 /** State of one outermost `execute`, shared by its nested calls and handlers. */
@@ -50,7 +50,7 @@ class LeftRollback {
  *
  * Fixed order inside the transaction: `set_config` (tenant) → `work` →
  * Domain Event re-dispatch loop → Outbox → `pg_notify` → commit. Changing it
- * breaks ADR-0017 (handlers must see the tenant) or ADR-0007.
+ * breaks ADR-0017 (handlers must see the tenant) or ADR-0039.
  */
 @Injectable()
 export class PrismaUnitOfWork extends UnitOfWork {

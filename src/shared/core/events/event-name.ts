@@ -24,7 +24,7 @@ export interface EventNameParts {
   readonly action: string;
   readonly aggregate: string;
   readonly context: string;
-  /** Major version of the topic (the `N` of `.vN`), not the `schemaVersion` (ADR-0023). */
+  /** Major version of the event (the `N` of `.vN`), not the `schemaVersion` (ADR-0023). */
   readonly version: number;
 }
 
@@ -43,11 +43,3 @@ export const parseEventName = (
     match.groups as EventNameGroups;
   return right({ action, aggregate, context, version: Number(version) });
 };
-
-/** Kafka topic of an Integration Event: the event name itself. */
-export const topicFor = <const T extends EventName>(eventName: T): T =>
-  eventName;
-
-/** Dead Letter Queue of a topic: `<topic>.dlq`. */
-export const dlqTopicFor = <const T extends string>(topic: T): `${T}.dlq` =>
-  `${topic}.dlq`;

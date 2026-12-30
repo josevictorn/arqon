@@ -62,7 +62,7 @@ describeUnitOfWorkContract("FakeUnitOfWork", () => {
 });
 
 describe("FakeUnitOfWork (fake-only helpers)", () => {
-  it("exposes the topic and the Kafka headers of each committed event", async () => {
+  it("exposes the envelope of each committed event, by name", async () => {
     const tenantId = "0190a5d2-6f1e-7c3a-9b4d-000000000001";
     const uow = new FakeUnitOfWork({
       requestContext: new FakeRequestContext({ tenantId }),
@@ -78,11 +78,10 @@ describe("FakeUnitOfWork (fake-only helpers)", () => {
     });
 
     const [event] = uow.publishedEvents;
-    expect(event?.topic).toBe("testing.probe.created.v1");
-    expect(event?.headers).toMatchObject({
-      "event-name": "testing.probe.created.v1",
-      "schema-version": "2",
-      "tenant-id": tenantId,
+    expect(event?.envelope).toMatchObject({
+      eventName: "testing.probe.created.v1",
+      schemaVersion: 2,
+      tenantId,
     });
     expect(uow.eventsNamed("testing.probe.created.v1")).toEqual([
       event?.envelope,

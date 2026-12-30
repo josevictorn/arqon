@@ -1,12 +1,6 @@
 import { describe, expect, expectTypeOf, it } from "vitest";
 import { InvalidEventNameError } from "../errors/common-errors";
-import {
-  dlqTopicFor,
-  type EventName,
-  isEventName,
-  parseEventName,
-  topicFor,
-} from "./event-name";
+import { type EventName, isEventName, parseEventName } from "./event-name";
 
 const VALID_NAMES = [
   "billing.invoice.paid.v1",
@@ -69,17 +63,5 @@ describe("event name convention", () => {
     if (isEventName(name)) {
       expectTypeOf(name).toEqualTypeOf<EventName>();
     }
-  });
-});
-
-describe("topic convention", () => {
-  it("uses the event name as topic and <topic>.dlq as DLQ", () => {
-    const topic = topicFor("billing.invoice.paid.v1");
-    const dlq = dlqTopicFor(topic);
-
-    expect(topic).toBe("billing.invoice.paid.v1");
-    expect(dlq).toBe("billing.invoice.paid.v1.dlq");
-    expectTypeOf(topic).toEqualTypeOf<"billing.invoice.paid.v1">();
-    expectTypeOf(dlq).toEqualTypeOf<"billing.invoice.paid.v1.dlq">();
   });
 });

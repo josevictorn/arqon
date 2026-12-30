@@ -29,9 +29,6 @@ import { FakeRequestContext } from "./fake-request-context";
 /** An Integration Event the fake "committed" (what the Outbox would hold). */
 export interface PublishedIntegrationEvent {
   readonly envelope: IntegrationEventEnvelope<unknown>;
-  /** Kafka headers of ADR-0019, as in `outbox_events.headers`. */
-  readonly headers: Readonly<Record<string, string>>;
-  readonly topic: string;
 }
 
 export interface FakeUnitOfWorkOptions {
@@ -157,11 +154,7 @@ export class FakeUnitOfWork extends UnitOfWork {
         envelope.value
       );
     }
-    scope.pending.push({
-      envelope: envelope.value,
-      headers: { ...(row.headers as Record<string, string>) },
-      topic: row.topic,
-    });
+    scope.pending.push({ envelope: envelope.value });
   }
 
   private async runOutermost<L, R>(

@@ -38,8 +38,6 @@ export type InvoicePaidV1 = IntegrationEventOf<typeof invoicePaidV1>;
 
 A definição **lança no carregamento do módulo** se o `eventName` fugir da convenção, se o `schemaVersion` não for inteiro `>= 1` ou se o payload não for conversível para JSON Schema (`z.date()`, `z.bigint()`, `z.map()`, `.transform()`).
 
-> Até a T4.09, o objeto devolvido ainda tem os campos `topic` e `dlqTopic`, herdados do desenho anterior. Não os use.
-
 ## Nome do consumidor
 
 Todo projector e subscriber tem um **nome persistido**, `<ctx>.<nome-kebab>`, declarado em `@IntegrationEventConsumer({ name })`:

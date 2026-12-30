@@ -1,10 +1,5 @@
 import { z } from "zod";
-import {
-  dlqTopicFor,
-  type EventName,
-  isEventName,
-  topicFor,
-} from "@/shared/core/events/event-name";
+import { type EventName, isEventName } from "@/shared/core/events/event-name";
 import type { IntegrationEventEnvelope } from "@/shared/core/events/integration-event";
 import { type Either, left, right } from "@/shared/core/logic/either";
 import { integrationEventEnvelopeSchema } from "./integration-event-envelope.schema";
@@ -17,7 +12,7 @@ export interface IntegrationEventContractDefinition<
   readonly eventName: TName;
   /** Only JSON-serializable types (dates as ISO 8601 strings), ADR-0020. */
   readonly payloadSchema: TPayload;
-  /** Compatible revision inside the `.vN` topic (ADR-0023). */
+  /** Compatible revision inside the `.vN` event name (ADR-0023). */
   readonly schemaVersion: number;
 }
 
@@ -42,8 +37,7 @@ export interface IntegrationEventContract<
   TName extends EventName,
   TPayload extends z.ZodObject,
 > {
-  readonly dlqTopic: `${TName}.dlq`;
-  /** Full envelope: source of the JSON Schema registered by T4.02 (ADR-0020). */
+  /** Full envelope: source of the JSON Schema snapshot (ADR-0039, item 8). */
   readonly envelopeSchema: IntegrationEventEnvelopeSchema<TName, TPayload>;
   readonly eventName: TName;
   /** Validates an untrusted envelope (e.g. a delivered event); never throws. */
@@ -53,7 +47,6 @@ export interface IntegrationEventContract<
   readonly payloadSchema: TPayload;
   /** Revision the producer writes; `parse` accepts any integer `>= 1` (ADR-0023). */
   readonly schemaVersion: number;
-  readonly topic: TName;
 }
 
 /** Payload type of a contract. */
@@ -68,16 +61,15 @@ export type IntegrationEventOf<
 
 /**
  * Declares an Integration Event contract from a single Zod schema (ADR-0020):
- * static types, in-memory validation (`parse`), topic/DLQ names and a schema
- * guaranteed to convert to JSON Schema.
+ * static types, in-memory validation (`parse`) and a schema guaranteed
+ * to convert to JSON Schema.
  *
  * **`schemaVersion`** ([ADR-0023](../../../../docs/decisions/0023-semantica-de-schema-version.md))
- * is the compatible revision inside the `.vN` topic, unrelated to `N` and to
- * the Schema Registry version:
+ * is the compatible revision inside the `.vN` event name, unrelated to `N`:
  * - starts at `1` when the contract is created;
  * - goes up `+1` on every `BACKWARD` compatible change of `payloadSchema`
  *   (e.g. a new optional field), in the same PR;
- * - restarts at `1` in every new `.v<N+1>` topic (a breaking change); the old
+ * - restarts at `1` in every new `.v<N+1>` name (a breaking change); the old
  *   `.vN` contract keeps its last revision.
  *
  * So `eventName: "billing.invoice.paid.v1"` with `schemaVersion: 3` is valid.
@@ -129,10 +121,7 @@ export const defineIntegrationEventContract = <
     );
   }
 
-  const topic = topicFor(eventName);
-
   return Object.freeze({
-    dlqTopic: dlqTopicFor(topic),
     envelopeSchema,
     eventName,
     parse: (input: unknown) => {
@@ -146,6 +135,5 @@ export const defineIntegrationEventContract = <
     },
     payloadSchema,
     schemaVersion,
-    topic,
   });
 };
