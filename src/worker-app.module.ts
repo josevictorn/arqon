@@ -7,6 +7,7 @@ import { PrismaModule } from "@/shared/infra/database/prisma/prisma.module";
 import { UnitOfWorkModule } from "@/shared/infra/database/unit-of-work.module";
 import { HttpErrorsModule } from "@/shared/infra/http/errors/http-errors.module";
 import { HealthModule } from "@/shared/infra/http/health/health.module";
+import { MessagingModule } from "@/shared/infra/messaging/messaging.module";
 import { WorkersModule } from "@/shared/infra/messaging/workers.module";
 import { LoggingModule } from "@/shared/infra/observability/logging/logging.module";
 import { MetricsModule } from "@/shared/infra/observability/metrics/metrics.module";
@@ -30,6 +31,7 @@ import { ResilienceModule } from "@/shared/infra/resilience/resilience.module";
     MetricsModule,
     HealthModule,
     ResilienceModule,
+    MessagingModule,
     WorkersModule,
   ],
 })

@@ -100,7 +100,7 @@ O projector fica em `infra/persistence/mongodb/projectors/` do módulo dono da v
 
 O evento só avisa **que** algo mudou. Nunca aplique `$inc` ou `$set` parcial derivado do payload: uma entrega repetida contaria duas vezes.
 
-### `StateProjector` (a implementar na T4.13; decorators na T4.10a)
+### `StateProjector` (a implementar na T4.13)
 
 ```typescript
 // src/modules/billing/infra/persistence/mongodb/projectors/billing-overview.projector.ts
@@ -110,13 +110,13 @@ export class BillingOverviewProjector extends StateProjector<BillingOverviewView
   protected readonly view = 'billing_overview_views'
 
   // O agregado do evento é a fatura, mas o documento é da organização: a chave precisa ser explícita.
-  @OnIntegrationEvent(invoicePaidV1, { orderingKey: (event) => event.payload.organizationId })
+  @OnIntegrationEvent(invoicePaidV1, { orderingKey: ({ payload }) => payload.organizationId })
   onInvoicePaid(_event: InvoicePaidV1, delivery: DeliveryInfo) {
     return this.refresh(delivery) // relê e substitui o documento de delivery.orderingKey
   }
 
   // Evento de outro módulo, mesma view, mesma chave.
-  @OnIntegrationEvent(memberAcceptedV1, { orderingKey: (event) => event.payload.organizationId })
+  @OnIntegrationEvent(memberAcceptedV1, { orderingKey: ({ payload }) => payload.organizationId })
   onMemberAccepted(_event: MemberAcceptedV1, delivery: DeliveryInfo) {
     return this.refresh(delivery)
   }
@@ -283,7 +283,7 @@ O worker é um processo próprio (`pnpm start:worker`). Em desenvolvimento, `RUN
 
 ## 5.8. Subscribers de Integration Events ([ADR-0039, item 6](../decisions/0039-entrega-de-integration-events-por-fila-no-postgres.md#decisão))
 
-O subscriber executa regra de negócio em reação a um evento. Fica em `application/subscribers/`, sem classe base e sem importar `infra/` (decorators e tipos na T4.10a; execução na T4.11b):
+O subscriber executa regra de negócio em reação a um evento. Fica em `application/subscribers/`, sem classe base e sem importar `infra/` (execução na T4.11b):
 
 ```typescript
 // src/modules/billing/application/subscribers/on-organization-created.subscriber.ts
@@ -321,7 +321,7 @@ export class OnOrganizationCreatedSubscriber {
 - O nome do evento segue `<bounded-context>.<aggregate>.<action>.v<version>` (ex.: `billing.invoice.paid.v1`). O contrato é declarado uma vez, em Zod, com `defineIntegrationEventContract` (ver o [catálogo](../events/catalog.md)).
 - **Mudança incompatível** = novo `.vN`. O produtor emite as duas versões durante a transição.
 - **Mudança compatível** = mesmo nome, `schemaVersion` + 1. O campo recomeça em `1` a cada novo `.vN` ([ADR-0023](../decisions/0023-semantica-de-schema-version.md)). O handler aceita as `schemaVersion` anteriores do mesmo `.vN`, porque a fila pode ter eventos gravados antes do deploy.
-- **Mudança acidental:** um teste de snapshot compara o JSON Schema de cada `(eventName, schemaVersion)` com o arquivo versionado no repositório (a implementar na T4.10a).
+- **Mudança acidental:** um teste de snapshot compara o JSON Schema de cada `(eventName, schemaVersion)` com o arquivo versionado em `src/shared/contracts/events/__schemas__/`. Contrato novo ou revisão nova: `UPDATE_EVENT_SCHEMAS=1 pnpm test:unit` gera o arquivo, que entra no mesmo PR. O comando também sobrescreve um arquivo divergente: se o diff altera um arquivo já existente, o `schemaVersion` não subiu.
 
 ## 5.10. O que não existe mais
 

@@ -4,7 +4,8 @@
   "files": {
     "includes": [
       "!!test/architecture/fixtures",
-      "!!src/shared/infra/database/prisma/generated"
+      "!!src/shared/infra/database/prisma/generated",
+      "!!src/shared/contracts/events/__schemas__"
     ]
   },
   "javascript": {
