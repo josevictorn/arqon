@@ -224,14 +224,14 @@ return this.uow.execute(async () => {
 });
 ```
 
-Ordem fixa dentro da transação: `set_config` do tenant (ou `SYSTEM_BYPASS` para ator `SYSTEM`) → `work` → laço de dispatch dos Domain Events dos agregados rastreados (até 10 rodadas) → `INSERT` em `outbox_events` → uma linha em `event_deliveries` por consumidor → um `pg_notify('outbox_new_event', '')` → `COMMIT`. Hoje o código vai até o Outbox e o `pg_notify`; o fan-out entra na T4.10b, que também deixa de notificar quando não há entrega.
+Ordem fixa dentro da transação: `set_config` do tenant (ou `SYSTEM_BYPASS` para ator `SYSTEM`) → `work` → laço de dispatch dos Domain Events dos agregados rastreados (até 10 rodadas) → `INSERT` em `outbox_events` → uma linha em `event_deliveries` por consumidor → um `pg_notify('outbox_new_event', '')` → `COMMIT`. Evento sem consumidor grava só o Outbox e não notifica.
 
 | Situação | Resultado |
 | :--- | :--- |
 | `work` devolve `Right` | commit, devolve o `Right` |
 | `work` devolve `Left` | rollback, devolve o mesmo `Left` |
 | Repositório lança `OptimisticLockException` | rollback, `left(ConcurrencyError)` (`409`) |
-| Outra exceção (inclusive handler que falha ou payload fora do contrato) | rollback, relança |
+| Outra exceção (inclusive handler que falha, payload fora do contrato ou `orderingKey` inválida) | rollback, relança |
 | `execute` aninhado | junta-se à transação externa; `Left`/exceção interna marca *rollback-only*, e o externo que devolve `Right` recebe `UnitOfWorkRollbackOnlyError` |
 
 ## 5.7. Fila de Entregas (`event_deliveries`)

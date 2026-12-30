@@ -1,3 +1,4 @@
+import { Global, Module } from "@nestjs/common";
 import { Test, type TestingModule } from "@nestjs/testing";
 import { propagation, type TextMapPropagator } from "@opentelemetry/api";
 import pg from "pg";
@@ -11,22 +12,26 @@ import {
   it,
 } from "vitest";
 import type { RequestContext } from "@/shared/application/context/request-context.port";
+import { IntegrationEventSubscriptions } from "@/shared/application/messaging/integration-event-subscriptions";
 import {
   UnitOfWork,
   UnitOfWorkRollbackOnlyError,
 } from "@/shared/application/unit-of-work";
 import { UniqueEntityID } from "@/shared/core/domain/unique-entity-id";
 import { DomainEventDispatcher } from "@/shared/core/events/domain-event-dispatcher";
-import type { IntegrationEventEnvelope } from "@/shared/core/events/integration-event";
 import { left, right } from "@/shared/core/logic/either";
 import { EnvModule } from "@/shared/infra/config/env.module";
 import { AlsRequestContext } from "@/shared/infra/context/als-request-context";
 import { RequestContextModule } from "@/shared/infra/context/request-context.module";
+import type { EventDeliveryDraft } from "@/shared/infra/messaging/build-event-deliveries";
+import { OUTBOX_CHANNEL } from "@/shared/infra/messaging/outbox-channel";
 import {
   describeUnitOfWorkContract,
   PROBE_CHANGED,
   ProbeChanged,
   probeCreated,
+  probeIgnored,
+  unitOfWorkContractSubscriptions,
 } from "@/test/contracts/unit-of-work.contract";
 import { getTestSchema, withOwnerClient } from "@/test/support/postgres";
 import { UnitOfWorkModule } from "../unit-of-work.module";
@@ -43,6 +48,41 @@ const USER_ACTOR = {
   ipAddress: "203.0.113.7",
   userAgent: "vitest",
 } as const;
+
+/** Stands in for the `MessagingModule`: consumers known without decorators. */
+@Global()
+@Module({
+  exports: [IntegrationEventSubscriptions],
+  providers: [
+    {
+      provide: IntegrationEventSubscriptions,
+      useValue: unitOfWorkContractSubscriptions,
+    },
+  ],
+})
+class ContractSubscriptionsModule {}
+
+interface DeliveryRow extends EventDeliveryDraft {
+  readonly attempts: number;
+  readonly id: string;
+  readonly status: string;
+}
+
+/** Read by the owner, straight from the table. */
+const deliveryRowsOf = (aggregateId: string): Promise<DeliveryRow[]> =>
+  withOwnerClient(getTestSchema().migrationUrl, async (owner) => {
+    const { rows } = await owner.query<DeliveryRow>(
+      `SELECT d.id, d.consumer, d.status::text AS status, d.attempts,
+              d.event_id AS "eventId", d.ordering_key AS "orderingKey",
+              o.event_name AS "eventName"
+         FROM event_deliveries d
+         JOIN outbox_events o ON o.id = d.event_id
+        WHERE o.aggregate_id = $1
+        ORDER BY d.seq`,
+      [aggregateId]
+    );
+    return rows;
+  });
 
 describe("PrismaUnitOfWork (int)", () => {
   let moduleRef: TestingModule;
@@ -102,6 +142,7 @@ describe("PrismaUnitOfWork (int)", () => {
         EnvModule,
         RequestContextModule,
         PrismaModule,
+        ContractSubscriptionsModule,
         UnitOfWorkModule,
       ],
     }).compile();
@@ -132,15 +173,27 @@ describe("PrismaUnitOfWork (int)", () => {
 
   // T3.11: the behaviour shared with the FakeUnitOfWork.
   describeUnitOfWorkContract("PrismaUnitOfWork", () => ({
-    committedEvents: async (aggregateId) =>
-      (await outboxOf(aggregateId)).map((row) =>
-        probeCreated.parse(row.payload).fold(
-          (error) => {
-            throw error;
-          },
-          (envelope): IntegrationEventEnvelope<unknown> => envelope
-        )
+    committedDeliveries: async (aggregateId) =>
+      (await deliveryRowsOf(aggregateId)).map(
+        ({ consumer, eventId, eventName, orderingKey }) => ({
+          consumer,
+          eventId,
+          eventName,
+          orderingKey,
+        })
       ),
+    committedEvents: async (aggregateId) =>
+      (await outboxOf(aggregateId)).map((row) => {
+        const contract =
+          row.eventName === probeIgnored.eventName
+            ? probeIgnored
+            : probeCreated;
+        const envelope = contract.parse(row.payload);
+        if (envelope.isLeft()) {
+          throw envelope.value;
+        }
+        return envelope.value;
+      }),
     countProbes: async (label) => (await countProbes(label)) ?? 0,
     inContext: (fn, overrides) => inContext(fn, overrides),
     insertProbe: async (label) => {
@@ -254,6 +307,30 @@ describe("PrismaUnitOfWork (int)", () => {
     });
   });
 
+  describe("event_deliveries", () => {
+    it("writes PENDING rows with UUIDv7 ids, never attempted", async () => {
+      const aggregateId = UniqueEntityID.create().toString();
+
+      await inContext(() =>
+        uow.execute(() => {
+          uow.addIntegrationEvent(probeCreated, {
+            aggregateId,
+            aggregateVersion: 1,
+            payload: { label: "delivery" },
+          });
+          return Promise.resolve(right(undefined));
+        })
+      );
+
+      const rows = await deliveryRowsOf(aggregateId);
+      expect(rows).toHaveLength(2);
+      for (const row of rows) {
+        expect(row.id).toMatch(UUID_V7);
+        expect(row).toMatchObject({ attempts: 0, status: "PENDING" });
+      }
+    });
+  });
+
   describe("pg_notify('outbox_new_event')", () => {
     let listener: pg.Client;
     let notifications: string[];
@@ -281,7 +358,7 @@ describe("PrismaUnitOfWork (int)", () => {
       listener.on("notification", (message) => {
         notifications.push(message.channel);
       });
-      await listener.query("LISTEN outbox_new_event");
+      await listener.query(`LISTEN ${OUTBOX_CHANNEL}`);
     });
 
     beforeEach(() => {
@@ -306,12 +383,12 @@ describe("PrismaUnitOfWork (int)", () => {
 
       await waitFor(() => notifications.length > 0);
       await new Promise((resolve) => setTimeout(resolve, 100));
-      expect(notifications).toEqual(["outbox_new_event"]);
+      expect(notifications).toEqual([OUTBOX_CHANNEL]);
     });
 
     it("does not notify when the transaction is rolled back after pg_notify", async () => {
       // The outer level returns Right after a nested Left: the UoW writes the
-      // outbox and calls pg_notify, then rolls back as rollback-only.
+      // outbox and the deliveries, calls pg_notify, then rolls back as rollback-only.
       await expect(
         inContext(() =>
           uow.execute(async () => {
@@ -322,6 +399,24 @@ describe("PrismaUnitOfWork (int)", () => {
         )
       ).rejects.toBeInstanceOf(UnitOfWorkRollbackOnlyError);
 
+      await new Promise((resolve) => setTimeout(resolve, 300));
+      expect(notifications).toEqual([]);
+    });
+
+    it("does not notify when nobody consumes the event", async () => {
+      const aggregateId = UniqueEntityID.create().toString();
+      await inContext(() =>
+        uow.execute(() => {
+          uow.addIntegrationEvent(probeIgnored, {
+            aggregateId,
+            aggregateVersion: 1,
+            payload: { label: "ignored" },
+          });
+          return Promise.resolve(right(undefined));
+        })
+      );
+
+      await expect(outboxOf(aggregateId)).resolves.toHaveLength(1);
       await new Promise((resolve) => setTimeout(resolve, 300));
       expect(notifications).toEqual([]);
     });

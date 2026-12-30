@@ -7,6 +7,7 @@ import {
 import {
   DomainEventDispatchLimitError,
   InvalidIntegrationEventError,
+  InvalidOrderingKeyError,
   MAX_DISPATCH_ROUNDS,
   type UnitOfWork,
   UnitOfWorkNotActiveError,
@@ -20,6 +21,8 @@ import { BaseDomainEvent } from "@/shared/core/events/domain-event";
 import type { IntegrationEventEnvelope } from "@/shared/core/events/integration-event";
 import { left, right } from "@/shared/core/logic/either";
 import { OptimisticLockException } from "@/shared/infra/database/optimistic-lock.exception";
+import type { EventDeliveryDraft } from "@/shared/infra/messaging/build-event-deliveries";
+import { fakeSubscriptions } from "@/test/fakes/fake-subscriptions";
 
 const UUID_V7 =
   /^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/u;
@@ -29,6 +32,43 @@ export const probeCreated = defineIntegrationEventContract({
   eventName: "testing.probe.created.v1",
   payloadSchema: z.object({ label: z.string().min(1) }),
   schemaVersion: 2,
+});
+
+/** Integration Event that nobody consumes. */
+export const probeIgnored = defineIntegrationEventContract({
+  eventName: "testing.probe.ignored.v1",
+  payloadSchema: z.object({ label: z.string().min(1) }),
+  schemaVersion: 1,
+});
+
+/** Integration Event whose consumer has an `orderingKey` that throws. */
+export const probeUnkeyed = defineIntegrationEventContract({
+  eventName: "testing.probe.unkeyed.v1",
+  payloadSchema: z.object({ label: z.string().min(1) }),
+  schemaVersion: 1,
+});
+
+const CONSUMER_BY_AGGREGATE = "testing.by-aggregate";
+const CONSUMER_BY_LABEL = "testing.by-label";
+
+/** Registry that the `uow` of every fixture must use. */
+export const unitOfWorkContractSubscriptions = fakeSubscriptions({
+  [probeCreated.eventName]: [
+    CONSUMER_BY_AGGREGATE,
+    {
+      consumer: CONSUMER_BY_LABEL,
+      orderingKey: ({ payload }) => (payload as { label: string }).label,
+    },
+  ],
+  [probeUnkeyed.eventName]: [
+    CONSUMER_BY_AGGREGATE,
+    {
+      consumer: CONSUMER_BY_LABEL,
+      orderingKey: () => {
+        throw new Error("no key");
+      },
+    },
+  ],
 });
 
 export const PROBE_CHANGED = "probe.changed";
@@ -59,6 +99,8 @@ export class Probe extends AggregateRoot<Record<string, never>> {
  * the fake).
  */
 export interface UnitOfWorkContractFixture {
+  /** Deliveries committed for the events of `aggregateId`, in any order. */
+  committedDeliveries: (aggregateId: string) => Promise<EventDeliveryDraft[]>;
   /** Integration Events committed for `aggregateId`. */
   committedEvents: (
     aggregateId: string
@@ -337,6 +379,121 @@ export const describeUnitOfWorkContract = (
         ).rejects.toBeInstanceOf(InvalidIntegrationEventError);
 
         await expect(f.countProbes(label)).resolves.toBe(0);
+      });
+    });
+
+    describe("deliveries (ADR-0039, item 3)", () => {
+      const byConsumer = (a: EventDeliveryDraft, b: EventDeliveryDraft) =>
+        a.consumer.localeCompare(b.consumer);
+
+      it("commits one delivery per consumer, each with its own orderingKey", async () => {
+        const aggregateId = UniqueEntityID.create().toString();
+
+        await f.inContext(() =>
+          f.uow.execute(() => {
+            f.uow.addIntegrationEvent(
+              probeCreated,
+              eventFor(aggregateId, "by-label-key")
+            );
+            return Promise.resolve(right(undefined));
+          })
+        );
+
+        const [envelope] = await f.committedEvents(aggregateId);
+        const deliveries = await f.committedDeliveries(aggregateId);
+        expect(deliveries.sort(byConsumer)).toEqual([
+          {
+            consumer: CONSUMER_BY_AGGREGATE,
+            eventId: envelope?.eventId,
+            eventName: probeCreated.eventName,
+            orderingKey: aggregateId,
+          },
+          {
+            consumer: CONSUMER_BY_LABEL,
+            eventId: envelope?.eventId,
+            eventName: probeCreated.eventName,
+            orderingKey: "by-label-key",
+          },
+        ]);
+      });
+
+      it("commits the event without deliveries when nobody consumes it", async () => {
+        const aggregateId = UniqueEntityID.create().toString();
+
+        await f.inContext(() =>
+          f.uow.execute(() => {
+            f.uow.addIntegrationEvent(probeIgnored, eventFor(aggregateId));
+            return Promise.resolve(right(undefined));
+          })
+        );
+
+        await expect(f.committedEvents(aggregateId)).resolves.toHaveLength(1);
+        await expect(f.committedDeliveries(aggregateId)).resolves.toEqual([]);
+      });
+
+      it("commits no delivery on Left", async () => {
+        const aggregateId = UniqueEntityID.create().toString();
+
+        await f.inContext(() =>
+          f.uow.execute(() => {
+            f.uow.addIntegrationEvent(probeCreated, eventFor(aggregateId));
+            return Promise.resolve(left("rejected"));
+          })
+        );
+
+        await expect(f.committedDeliveries(aggregateId)).resolves.toEqual([]);
+      });
+
+      it("commits no delivery when the work throws", async () => {
+        const aggregateId = UniqueEntityID.create().toString();
+
+        await expect(
+          f.inContext(() =>
+            f.uow.execute(() => {
+              f.uow.addIntegrationEvent(probeCreated, eventFor(aggregateId));
+              return Promise.reject(new Error("boom"));
+            })
+          )
+        ).rejects.toThrow("boom");
+
+        await expect(f.committedDeliveries(aggregateId)).resolves.toEqual([]);
+      });
+
+      it("commits neither event nor delivery when a nested Left makes it rollback-only", async () => {
+        const aggregateId = UniqueEntityID.create().toString();
+
+        await expect(
+          f.inContext(() =>
+            f.uow.execute(async () => {
+              f.uow.addIntegrationEvent(probeCreated, eventFor(aggregateId));
+              await f.uow.execute(async () => left("inner failure"));
+              return right(undefined);
+            })
+          )
+        ).rejects.toBeInstanceOf(UnitOfWorkRollbackOnlyError);
+
+        await expect(f.committedEvents(aggregateId)).resolves.toEqual([]);
+        await expect(f.committedDeliveries(aggregateId)).resolves.toEqual([]);
+      });
+
+      it("throws InvalidOrderingKeyError (never a Left) and rolls everything back when an orderingKey throws", async () => {
+        const label = uniqueLabel("unkeyed");
+        const aggregateId = UniqueEntityID.create().toString();
+
+        await expect(
+          f.inContext(() =>
+            f.uow.execute(async () => {
+              await f.insertProbe(label);
+              f.uow.addIntegrationEvent(probeCreated, eventFor(aggregateId));
+              f.uow.addIntegrationEvent(probeUnkeyed, eventFor(aggregateId));
+              return right(undefined);
+            })
+          )
+        ).rejects.toBeInstanceOf(InvalidOrderingKeyError);
+
+        await expect(f.countProbes(label)).resolves.toBe(0);
+        await expect(f.committedEvents(aggregateId)).resolves.toEqual([]);
+        await expect(f.committedDeliveries(aggregateId)).resolves.toEqual([]);
       });
     });
 

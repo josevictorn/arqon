@@ -8,7 +8,13 @@ import {
 import type { IntegrationEventContract } from "@/shared/contracts/events/define-integration-event-contract";
 import { UniqueEntityID } from "@/shared/core/domain/unique-entity-id";
 import type { EventName } from "@/shared/core/events/event-name";
+import type { IntegrationEventEnvelope } from "@/shared/core/events/integration-event";
 import type { Prisma } from "./generated/client";
+
+export interface OutboxEvent {
+  readonly envelope: IntegrationEventEnvelope<unknown>;
+  readonly row: Prisma.OutboxEventCreateManyInput;
+}
 
 /** W3C `traceparent` of the active span, or `null` without one (or without OTel). */
 export const currentTraceparent = (): string | null => {
@@ -31,7 +37,7 @@ export const buildOutboxEvent = <
   contract: IntegrationEventContract<TName, TPayload>,
   event: IntegrationEventInput<TPayload>,
   requestContext: RequestContext
-): Prisma.OutboxEventCreateManyInput => {
+): OutboxEvent => {
   const payload = contract.payloadSchema.safeParse(event.payload);
   if (!payload.success) {
     throw new InvalidIntegrationEventError(contract.eventName, payload.error);
@@ -57,13 +63,16 @@ export const buildOutboxEvent = <
 
   const data = envelope.value;
   return {
-    aggregateId: data.aggregateId,
-    eventName: data.eventName,
-    eventVersion: data.schemaVersion,
-    id: data.eventId,
-    occurredAt: new Date(data.occurredAt),
-    // The envelope is JSON-only by contract (ADR-0020); the round trip only
-    // turns the validated value into Prisma's JSON input type.
-    payload: JSON.parse(JSON.stringify(data)) as Prisma.InputJsonObject,
+    envelope: data,
+    row: {
+      aggregateId: data.aggregateId,
+      eventName: data.eventName,
+      eventVersion: data.schemaVersion,
+      id: data.eventId,
+      occurredAt: new Date(data.occurredAt),
+      // The envelope is JSON-only by contract (ADR-0020); the round trip only
+      // turns the validated value into Prisma's JSON input type.
+      payload: JSON.parse(JSON.stringify(data)) as Prisma.InputJsonObject,
+    },
   };
 };

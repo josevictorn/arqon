@@ -8,7 +8,10 @@ import { PrismaUnitOfWork } from "./prisma/prisma-unit-of-work";
  * only handlers, fixed after boot. Subscribers inject it and register in
  * `onModuleInit`. Commands inject `UnitOfWork` (ADR-0030).
  *
- * Needs `PrismaModule` and `RequestContextModule` (both global).
+ * Needs `PrismaModule`, `RequestContextModule` and `MessagingModule` (all
+ * global). The consumers are known after `onModuleInit`: writing an Integration
+ * Event before that throws `SubscriptionsNotReadyError` and rolls back. Use
+ * `onApplicationBootstrap` instead.
  */
 @Global()
 @Module({
