@@ -49,6 +49,7 @@ Este é o **lugar único** para entender *por que* o boilerplate é como é. Lei
 | [0037](./0037-topologia-de-consumo-kafka-grupo-por-consumidor-retry-e-dlq.md) | Um consumer group por consumidor (`<APP_SLUG>.<consumerName>`), retry em processo com backoff, DLQ `<topic>.dlq` com headers `dlq-*` e handler como `SYSTEM` | ♻️ Substituído por 0039 | — | 2026-12-22 |
 | [0038](./0038-posicao-de-projectors-e-subscribers-e-assinatura-de-topicos.md) | Projector em `infra/persistence/mongodb/projectors/`, subscriber em `application/subscribers/`, assinatura por `@IntegrationEventConsumer` + `@OnIntegrationEvent` (sem `presentation/consumers/`) | ✅ Aceito (complementado por 0039) | — | 2026-12-22 |
 | [0039](./0039-entrega-de-integration-events-por-fila-no-postgres.md) | Entregar Integration Events por fila no PostgreSQL (`event_deliveries`, fan-out no `UnitOfWork`, worker com `LISTEN/NOTIFY` + `SKIP LOCKED`), sem Kafka; projectors relendo estado (`StateProjector` / `AppendProjector`) | ✅ Aceito | — | 2026-12-29 |
+| [0040](./0040-projector-com-varios-documentos-por-evento.md) | Projector que afeta vários documentos por evento usa a chave do grupo (`organizationId`, `recipientUserId`) como `orderingKey` e relê os documentos; handlers de manutenção no `AppendProjector` | ⏳ Proposto | T4.13, T8.07, T9.02, T10.01 | 2026-12-30 |
 
 Legenda: ✅ Aceito · ⏳ Proposto · ❌ Rejeitado · ♻️ Substituído
 

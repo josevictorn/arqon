@@ -126,7 +126,7 @@ Com cache no Redis (`billing:entitlements:{orgId}`, TTL 15 min, invalidado em qu
 Para garantir que a adição futura de modelos como **`PER_SEAT`** (por assento) ou **`USAGE_BASED`** (por consumo) seja plugável sem reescrever o módulo:
 1. **Coluna e Propriedade `pricingModel` + `quantity` na `Subscription`:** a entidade `Subscription` e a tabela `subscriptions` já possuem `pricingModel` (`'FREE' | 'FLAT_RATE'`, aberto para novos literais) e `quantity: number` (que em `FLAT_RATE` vale `1`).
 2. **Strategy de Cálculo (`SubscriptionPricingStrategy`):** o cálculo de valor de checkout e de pró-rata recebe a estratégia correspondente ao `plan.pricingModel`. Na v1, implementamos `FreePricingStrategy` e `FlatRatePricingStrategy`. Para adicionar `PerSeatPricingStrategy` no futuro, basta criar a nova classe implementando a interface e registrá-la no mapa de estratégias.
-3. **Rastreamento de Uso Já Conectado por Eventos:** o `BillingOverviewProjector` já consome `tenancy.member.accepted.v1` (`+1`) e `tenancy.member.removed.v1` (`-1`) mantendo `usage.currentMembers` sempre atualizado.
+3. **Rastreamento de Uso Já Conectado por Eventos:** o `BillingOverviewProjector` já reage a `tenancy.member.accepted.v1` e `tenancy.member.removed.v1` e relê a contagem de membros, mantendo `usage.currentMembers` atualizado.
 
 ### RF-05 — Idempotência e Segurança de Webhooks (`ProcessPaymentWebhookCommand`)
 - Validação obrigatória da assinatura criptográfica do provedor (`stripe-signature` / `asaas-access-token` → `BILLING.INVALID_WEBHOOK_SIGNATURE` `401`).

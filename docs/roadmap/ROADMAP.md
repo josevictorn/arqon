@@ -98,14 +98,14 @@ flowchart LR
 
 > Replanejada em 2026-12-29 pelo [ADR-0039](../decisions/0039-entrega-de-integration-events-por-fila-no-postgres.md): os Integration Events passam a ser entregues por uma fila no próprio PostgreSQL (`event_deliveries`), sem Kafka. A T4.01a fica como histórico e o código dela sai na T4.08; a T4.03a foi revisada. T4.01b, T4.02, T4.03b, T4.04a, T4.04b, T4.05a, T4.05b e T4.06 foram canceladas e os arquivos removidos (continuam no histórico do git).
 >
-> **Detalhada em 2026-12-29.** T4.07b, T4.10, T4.11 e T4.12 foram quebradas para caber em PRs de até ~400 linhas: T4.07b/c (docs de arquitetura × specs dos módulos), T4.10a/b (decorators e registro × fan-out no UoW), T4.11a/b/c (fila × executor e ronda × `LISTEN`) e T4.12a/b (observabilidade × limpeza e redrive). Nenhuma task está bloqueada por ADR; T4.07c e T4.14 podem revelar decisões (ver "Perguntas para o plano" delas). **Paralelismo:** depois da T4.07a, T4.07b, T4.08 e T4.09 andam juntas; depois da T4.09, T4.10a e T4.11a; depois da T4.11b, T4.11c, T4.12a e T4.13 (a T4.12b só precisa de T4.09 e T4.03a).
+> **Detalhada em 2026-12-29.** T4.07b, T4.10, T4.11 e T4.12 foram quebradas para caber em PRs de até ~400 linhas: T4.07b/c (docs de arquitetura × specs dos módulos), T4.10a/b (decorators e registro × fan-out no UoW), T4.11a/b/c (fila × executor e ronda × `LISTEN`) e T4.12a/b (observabilidade × limpeza e redrive). A T4.07c revelou o [ADR-0040](../decisions/0040-projector-com-varios-documentos-por-evento.md) (⏳ Proposto), que bloqueia a T4.13 e, por consequência, a T4.14. A T4.14 ainda pode revelar decisões (ver "Perguntas para o plano" dela). **Paralelismo:** depois da T4.07a, T4.07b, T4.08 e T4.09 andam juntas; depois da T4.09, T4.10a e T4.11a; depois da T4.11b, T4.11c, T4.12a e T4.13 (a T4.12b só precisa de T4.09 e T4.03a).
 
 | ID | Task | Depende de | ADRs | Status |
 |---|---|---|---|---|
 | [T4.01a](./tasks/T4.01a-kafka-producer-admin.md) | Kafka: producer idempotente atrás de `EventBusGateway`, admin de tópicos (`ensureTopics` + `.dlq`), `KAFKA_TOPIC_PREFIX` (isolamento por arquivo nos testes) + CI com `messaging` | F3 | 0004, 0011, 0012, 0021 | ✅ |
 | T4.07a | Aceitar o ADR-0039: status e índice dos ADRs, `AGENTS.md` (raiz e pastas), ROADMAP da F4, tasks canceladas removidas, T4.03a revisada e notas nos docs de arquitetura | T4.01a | 0039 | ✅ |
 | [T4.07b](./tasks/T4.07b-architecture-docs-postgres-queue.md) | Reescrever `04-cqrs-and-events.md` e atualizar os demais docs de arquitetura, `ARCHITECTURE.md`, `docs/README.md`, catálogo de eventos (nome persistido de cada consumidor) e glossário | T4.07a | 0019, 0023, 0038, 0039 | ✅ |
-| [T4.07c](./tasks/T4.07c-module-specs-postgres-queue.md) | Specs e PRDs dos 5 módulos: cada projector como `StateProjector` (chave + fonte do estado) ou `AppendProjector`, subscribers sem `processed_events`, fim do `$inc` derivado de payload | T4.07b | 0018, 0038, 0039 | 📝 |
+| [T4.07c](./tasks/T4.07c-module-specs-postgres-queue.md) | Specs e PRDs dos 5 módulos: cada projector como `StateProjector` (chave + fonte do estado) ou `AppendProjector`, subscribers sem `processed_events`, fim do `$inc` derivado de payload | T4.07b | 0018, 0038, 0039 | 👀 |
 | [T4.08](./tasks/T4.08-remove-kafka.md) | Remover o Kafka: código de `messaging/kafka/`, dependência, Redpanda e profile `messaging` no compose e no CI, `.env.example` e `EnvModule`, regra e fixtures do dependency-cruiser, `test/support/kafka.ts`, `EventBusGateway` e tabela de comandos do `AGENTS.md` | T4.07a | 0011, 0021, 0039 | ✅ |
 | [T4.09](./tasks/T4.09-outbox-and-event-deliveries-schema.md) | Schema: enxugar `outbox_events` (sai o que era do relay; `topic` → `event_name`) e criar `event_deliveries` (migration, índices parciais, FK `RESTRICT`, grants do papel de runtime, sem RLS); contrato sem `topic`/`dlqTopic` | T4.07a | 0014, 0017, 0019, 0031, 0039 | 📝 |
 | [T4.10a](./tasks/T4.10a-consumer-decorators-and-registry.md) | Decorators `@IntegrationEventConsumer` / `@OnIntegrationEvent` (`orderingKey`), registro `IntegrationEventSubscriptions` com validação no boot e snapshot de JSON Schema por `(eventName, schemaVersion)` | T4.09 | 0019, 0023, 0038, 0039 | 📝 |
@@ -116,7 +116,7 @@ flowchart LR
 | [T4.11c](./tasks/T4.11c-listen-notify-and-graceful-shutdown.md) | Despertar por `LISTEN/NOTIFY` (conexão `pg` dedicada, reconexão com backoff, esvaziamento ao reconectar), coalescência e encerramento gracioso | T4.11b | 0013, 0039 | 📝 |
 | [T4.12a](./tasks/T4.12a-delivery-observability.md) | Observabilidade: linha canônica `event.delivery.*`, span CONSUMER, métricas da fila e painel do Grafana | T4.11b | 0006, 0013, 0032, 0039 | 📝 |
 | [T4.12b](./tasks/T4.12b-outbox-cleanup-and-redrive.md) | Operação: limpeza do Outbox em lotes (`OUTBOX_RETENTION_DAYS`) e `pnpm events:redrive` | T4.09, T4.03a | 0012, 0013, 0039 | 📝 |
-| [T4.13](./tasks/T4.13-state-and-append-projectors.md) | `StateProjector` + `AppendProjector` (Mongo) e padrão de subscriber sem classe base | T4.11b, T3.06 | 0030, 0038, 0039 | 📝 |
+| [T4.13](./tasks/T4.13-state-and-append-projectors.md) | `StateProjector` + `AppendProjector` (Mongo) e padrão de subscriber sem classe base | T4.11b, T3.06 | 0030, 0038, 0039, 0040 ⏳ | ⛔ |
 | [T4.14](./tasks/T4.14-event-pipeline-e2e.md) | Teste e2e do pipeline completo (exatamente uma vez, idempotência, `FAILED`, redrive e ordem) com um módulo `example` descartável | T4.11c, T4.12a, T4.12b, T4.13 | 0030, 0038, 0039 | 📝 |
 
 ## F5 — Gateways compartilhados e integrações
@@ -175,8 +175,8 @@ PRD: [tenancy/prd.md](../modules/tenancy/prd.md) · Spec: [tenancy/spec.md](../m
 | T8.04 | Membros: `AssignRolesToMember` + `TransferOwnership` + `RemoveMember` + `LeaveOrganization` + `OnUserAnonymizedSubscriber` | T8.02 | 0039 | ☐ |
 | T8.05 | Convites: `InviteMember` (`BillingFacade`) + `ResendInvite` + `CancelInvite` (CASL Nível 2) + `AcceptInvite` (`UnitOfWork`) + `GetInvitePreviewByToken` | T8.02, T7.07 | — | ☐ |
 | T8.06 | CASL + RLS ponta a ponta: hidratação Redis, guard Nível 1 (`requireMfa`), `subject()` Nível 2, suíte de testes de tentativa de vazamento cross-tenant | T8.03, T5.06 | 0016, 0017 | ☐ |
-| T8.07 | `OrganizationMembersProjector` + `OrganizationRolesProjector` + queries (`ListMyOrganizations`, `GetOrganizationDetails`, `FetchOrganizationMembers`, `FetchOrganizationRoles`) | T8.02 | 0039 | ☐ |
-| T8.08 | `TenancyFacade` (`getMemberAuthorizationContext`, `getOrganizationSummary`, `getOrganizationsWhereUserIsSoleOwner`, `getOrganizationOwnerUserIds`) | T8.02 | — | ☐ |
+| T8.07 | `OrganizationMembersProjector` + `MemberProfilesProjector` + `OrganizationRolesProjector` + queries (`ListMyOrganizations`, `GetOrganizationDetails`, `FetchOrganizationMembers`, `FetchOrganizationRoles`) | T8.02 | 0039, 0040 ⏳ | ⛔ |
+| T8.08 | `TenancyFacade` (`getMemberAuthorizationContext`, `getOrganizationSummary`, `getOrganizationsWhereUserIsSoleOwner`, `getOrganizationOwnerUserIds`, `countActiveMembers`) | T8.02 | — | ☐ |
 
 ## F9 — Módulo `notifications`
 
@@ -185,7 +185,7 @@ PRD: [notifications/prd.md](../modules/notifications/prd.md) · Spec: [notificat
 | ID | Task | Depende de | ADRs | Status |
 |---|---|---|---|---|
 | T9.01 | Domínio (`Notification`, `NotificationPreference`, `NotificationCategory`) + Commands (`SendNotification`, `MarkNotificationAsRead`, `MarkAllNotificationsAsRead`, `UpdateNotificationPreferences`) + `GetNotificationPreferencesQuery` | F8 | 0014 | ☐ |
-| T9.02 | `NotificationsInboxProjector` (`user_notifications_views` + `user_notification_counters_views` + TTL 90d) + `FetchUserNotificationsQuery` (i18n tardia + cursor) | T9.01 | 0039 | ☐ |
+| T9.02 | `NotificationsInboxProjector` (`user_notifications_views` + `user_notification_counters_views` + TTL 90d) + `FetchUserNotificationsQuery` (i18n tardia + cursor) | T9.01 | 0039, 0040 ⏳ | ⛔ |
 | T9.03 | Subscribers: `TransactionalAuthEmailsSubscriber`, `OrganizationInviteEmailSubscriber`, `SecurityAlertsNotificationSubscriber`, `BillingAlertsNotificationSubscriber`, `TeamActivityNotificationSubscriber` e `OnUserAnonymizedNotificationsSubscriber` | T9.01, T5.03 | 0005, 0039 | ☐ |
 
 ## F10 — Módulo `audit`
@@ -194,7 +194,7 @@ PRD: [audit/prd.md](../modules/audit/prd.md) · Spec: [audit/spec.md](../modules
 
 | ID | Task | Depende de | ADRs | Status |
 |---|---|---|---|---|
-| T10.01 | `AuditLogSanitizer` + `OrganizationAuditLogProjector` (governado por `BillingFacade.getOrganizationAuditLogPolicy` e `TenancyFacade.auditLogsEnabled` + anonimização LGPD + TTL dinâmico `expiresAt`) + `PersonalSecurityAuditLogProjector` | F8 | 0018, 0019, 0039 | ☐ |
+| T10.01 | `AuditLogSanitizer` + `OrganizationAuditLogProjector` (governado por `BillingFacade.getOrganizationAuditLogPolicy` e `TenancyFacade.auditLogsEnabled` + anonimização LGPD + TTL dinâmico `expiresAt`) + `PersonalSecurityAuditLogProjector` | F8 | 0018, 0019, 0039, 0040 ⏳ | ⛔ |
 | T10.02 | `FetchOrganizationAuditLogsQuery` (CASL `read AuditLog` + feature flag `audit_logs` + filtros + cursor) + `FetchMySecurityLogsQuery` (`/me/security-logs`) | T10.01 | 0016, 0018 | ☐ |
 
 ## F11 — Hardening e entrega

@@ -5,7 +5,7 @@
 - **Status:** ✅ Especificado
 - **PRD:** [`./prd.md`](./prd.md)
 - **Fase do roadmap:** F7
-- **ADRs relevantes:** [0005](../../decisions/0005-biblioteca-de-resiliencia.md), [0008](../../decisions/0008-idempotencia-de-consumers.md), [0009](../../decisions/0009-domain-events-e-unit-of-work.md), [0014](../../decisions/0014-identificadores-uuidv7.md), [0017](../../decisions/0017-isolamento-multi-tenant-rls.md), [0018](../../decisions/0018-taxonomia-eventos-billing-e-catalogo-planos.md)
+- **ADRs relevantes:** [0005](../../decisions/0005-biblioteca-de-resiliencia.md), [0009](../../decisions/0009-domain-events-e-unit-of-work.md), [0014](../../decisions/0014-identificadores-uuidv7.md), [0017](../../decisions/0017-isolamento-multi-tenant-rls.md), [0018](../../decisions/0018-taxonomia-eventos-billing-e-catalogo-planos.md), [0039](../../decisions/0039-entrega-de-integration-events-por-fila-no-postgres.md)
 
 ---
 
@@ -111,12 +111,14 @@ Toda violação retorna `Left<DomainError>` com `code` e `i18nKey` traduzidos em
 | `ReactivateSubscriptionCommand` | `{ organizationId, ability }` | CASL `update Subscription`; INV-07; remove cancelamento agendado no gateway externo; marca `cancelAtPeriodEnd = false` | `billing.subscription.updated.v1` |
 | `ProcessPaymentWebhookCommand` | `{ provider: 'stripe' \| 'asaas', rawBody: Buffer, signatureHeader: string }` | `@Public()`; INV-03 (valida assinatura + tabela `payment_webhook_events`); traduz payload via ACL:<br/>• `INVOICE_PAID`: grava `Invoice` (`PAID`), ativa/renova `Subscription`, invalida Redis.<br/>• `INVOICE_PAYMENT_FAILED`: grava `Invoice` (`FAILED`), marca `Subscription` como `PAST_DUE`.<br/>• `SUBSCRIPTION_ENDED`: reverte `Subscription` para o plano `isDefaultFree: true`, invalida Redis. | • `billing.invoice.paid.v1` + `billing.subscription.updated.v1`<br/>• `billing.invoice.payment_failed.v1` + `billing.subscription.updated.v1`<br/>• `billing.subscription.updated.v1` |
 
-### 3.2. Subscribers de Eventos Externos (`src/modules/billing/presentation/consumers/`)
+### 3.2. Subscribers de Eventos Externos (`src/modules/billing/application/subscribers/` — [ADR-0038](../../decisions/0038-posicao-de-projectors-e-subscribers-e-assinatura-de-topicos.md))
 
-| Subscriber | Evento Consumido | Efeito Idempotente (`BaseSubscriber` / `processed_events` — ADR-0008) |
-|---|---|---|
-| `OnOrganizationCreatedSubscriber` | `tenancy.organization.created.v1` | Cria a `Subscription` inicial no plano `isDefaultFree: true` (`SubscriptionDomainFactory`), sem chamar gateway externo, e emite `billing.subscription.updated.v1`. |
-| `OnOrganizationDeletedSubscriber` | `tenancy.organization.deleted.v1` | Se a organização possuía assinatura paga ativa no Stripe/Asaas (`externalSubscriptionId !== null`), cancela imediatamente no gateway externo; marca `Subscription` local como `CANCELED` e limpa cache Redis. |
+Sem classe base ([ADR-0039](../../decisions/0039-entrega-de-integration-events-por-fila-no-postgres.md)): o efeito no PostgreSQL e a conclusão da entrega saem no mesmo commit, então acontecem uma única vez. `Left` provoca nova tentativa; um caso esperado sem efeito devolve `right`.
+
+| Subscriber | Evento consumido | Efeito no PostgreSQL (via `UnitOfWork`) | Efeito externo e repetição |
+|---|---|---|---|
+| `OnOrganizationCreatedSubscriber` | `tenancy.organization.created.v1` | Cria a `Subscription` inicial no plano `isDefaultFree: true` (`SubscriptionDomainFactory`) e emite `billing.subscription.updated.v1`. Se a organização já tem assinatura, devolve `right` sem efeito. | Nenhum: não chama o gateway de pagamento. |
+| `OnOrganizationDeletedSubscriber` | `tenancy.organization.deleted.v1` | Marca a `Subscription` como `CANCELED`. Se já estiver `CANCELED`, devolve `right` sem efeito. | Se `externalSubscriptionId !== null`, chama `PaymentGateway.cancelSubscription({ immediately: true })` antes do commit. A chamada pode se repetir: a chave de idempotência é o próprio `externalSubscriptionId`, e a ACL trata "já cancelada" como sucesso. Apaga `billing:entitlements:{orgId}` no Redis (repetir é inofensivo). |
 
 ### 3.3. Queries (Read — MongoDB / PostgreSQL)
 
@@ -125,11 +127,11 @@ Toda violação retorna `Left<DomainError>` com `code` e `i18nKey` traduzidos em
 | `ListAvailablePlansQuery` | Catálogo / PostgreSQL (`plans`) | `@Public()` | `Array<{ code, name, description, isDefaultFree, pricingModel, billingInterval, prices, quotas, features }>` |
 | `GetBillingOverviewQuery` | MongoDB (`billing_overview_views`) | `PoliciesGuard` (`read Subscription` + filtro CASL Nível 2 para faturas caso o cargo tenha restrição ABAC `maxAmountCents` ou `allowedStatuses`) | `{ organizationId, organizationName, subscription: { planCode, planName, pricingModel, status, currentPeriodStart, currentPeriodEnd, cancelAtPeriodEnd }, quotas, features, usage: { currentMembers }, recentInvoices: Array<{ id, amountCents, currency, status, hostedInvoiceUrl, paidAt, createdAt }> }` |
 
-### 3.4. Read Models / Projectors (`src/modules/billing/presentation/projectors/`)
+### 3.4. Read Models / Projectors (`src/modules/billing/infra/persistence/mongodb/projectors/` — [ADR-0038](../../decisions/0038-posicao-de-projectors-e-subscribers-e-assinatura-de-topicos.md))
 
-| Projector | Collection MongoDB | Eventos Consumidos | Comportamento Idempotente (`BaseProjector` — ADR-0008) |
-|---|---|---|---|
-| `BillingOverviewProjector` | `billing_overview_views` | • `tenancy.organization.created.v1`<br/>• `tenancy.organization.updated.v1`<br/>• `tenancy.organization.deleted.v1`<br/>• `tenancy.member.accepted.v1`<br/>• `tenancy.member.removed.v1`<br/>• `billing.subscription.updated.v1`<br/>• `billing.invoice.paid.v1`<br/>• `billing.invoice.payment_failed.v1` | • `organization.created`: cria doc inicial com `currentMembers: 1`.<br/>• `organization.updated`: atualiza `organizationName`.<br/>• `organization.deleted`: remove o documento.<br/>• `member.accepted` / `removed`: atualiza `usage.currentMembers` via `$inc` (`+1` / `-1`).<br/>• `subscription.updated`: atualiza `subscription`, `quotas` e `features`.<br/>• `invoice.paid` / `payment_failed`: adiciona fatura no topo de `recentInvoices` (`$push` com `$each`, `$sort: { createdAt: -1 }`, `$slice: 5`). |
+| Projector | Base | Collection MongoDB | Chave do documento / `orderingKey` | Fonte do estado | Eventos consumidos | Comportamento |
+|---|---|---|---|---|---|---|
+| `BillingOverviewProjector` | `StateProjector` | `billing_overview_views` | `organizationId` (`[payload.organizationId]` nos eventos `tenancy.member.*` e `billing.*`) | Tabelas `subscriptions`, `plans` e `invoices`; `TenancyFacade.getOrganizationSummary` (nome) e `TenancyFacade.countActiveMembers` (uso) | • `tenancy.organization.created.v1`<br/>• `tenancy.organization.updated.v1`<br/>• `tenancy.organization.deleted.v1`<br/>• `tenancy.member.accepted.v1`<br/>• `tenancy.member.removed.v1`<br/>• `billing.subscription.updated.v1`<br/>• `billing.invoice.paid.v1`<br/>• `billing.invoice.payment_failed.v1` | Todo evento relê a visão inteira e substitui o documento.<br/>• `usage.currentMembers` é a contagem atual de membros, nunca um incremento.<br/>• `recentInvoices` são as 5 faturas mais recentes por `createdAt`.<br/>• Se a organização não existe mais, o estado é `null` e o documento é apagado.<br/>• Se a assinatura ainda não existe (o projector rodou antes do `OnOrganizationCreatedSubscriber`), o estado também é `null`; o documento nasce com o `billing.subscription.updated.v1` que o subscriber emite. |
 
 ---
 
@@ -220,9 +222,15 @@ export abstract class PaymentGateway {
 }
 ```
 
-### 4.3. Integration Events Publicados pelo `billing`
+### 4.3. Facade Consumida pelo `billing` (`TenancyFacadeContract`)
 
-| Tópico | Quando é emitido | Payload (Resumo) | Consumidores |
+O `BillingOverviewProjector` consome dois métodos, que precisam ler o PostgreSQL, nunca cache ou view, para o projector gravar o estado atual:
+- `getOrganizationSummary(organizationId)`: nome da organização, ou `null` se ela foi excluída.
+- `countActiveMembers(organizationId)`: número de `Membership`s ativos.
+
+### 4.4. Integration Events Publicados pelo `billing`
+
+| Evento | Quando é emitido | Payload (Resumo) | Consumidores |
 |---|---|---|---|
 | `billing.subscription.updated.v1` | `OnOrganizationCreatedSubscriber`, `ChangeSubscriptionPlanCommand`, `CancelSubscriptionCommand`, `ReactivateSubscriptionCommand`, `ProcessPaymentWebhookCommand` | `{ organizationId, subscriptionId, planCode, planName, pricingModel, status, cancelAtPeriodEnd, currentPeriodStart, currentPeriodEnd, quotas, features }` | `billing` (`BillingOverviewProjector`), `audit` |
 | `billing.invoice.paid.v1` | `ProcessPaymentWebhookCommand` | `{ organizationId, subscriptionId, invoiceId, provider, amountCents, currency, hostedInvoiceUrl, periodStart, periodEnd, paidAt }` | `billing` (`BillingOverviewProjector`), `audit` |
@@ -337,3 +345,10 @@ model PaymentWebhookEvent {
 | `POST` | `/organizations/:orgId/billing/subscription/cancel` | `CancelSubscriptionCommand` | `PoliciesGuard` (`update Subscription`) | `200 OK` |
 | `POST` | `/organizations/:orgId/billing/subscription/reactivate` | `ReactivateSubscriptionCommand` | `PoliciesGuard` (`update Subscription`) | `200 OK` |
 | `POST` | `/webhooks/payments/:provider` | `ProcessPaymentWebhookCommand` | `@Public()` (Validação de assinatura HMAC/Token) | `200 OK` |
+
+---
+
+## 7. Perguntas abertas
+
+1. **`TenancyFacade` antes da F8.** O `BillingOverviewProjector` (T7.06) depende da `TenancyFacade`, implementada só na T8.08. **Recomendação:** criar o contrato na F7 e testar com um fake; a implementação real entra na T8.08. Decidir ao detalhar a T7.06.
+2. **Cache do Redis apagado antes do commit.** O subscriber apaga `billing:entitlements:{orgId}` durante a transação. Uma leitura concorrente pode recriar a chave com o valor antigo, que dura até o TTL de 15 minutos. Decidir ao detalhar a T7.02 se isso é aceitável.

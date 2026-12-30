@@ -127,7 +127,7 @@ Enquanto o módulo `iam` responde **"Quem é este usuário?"**, o módulo `tenan
 - **Verificação de Identidade no Aceite:** `AcceptInviteCommand` consulta `IamFacade.getUserSummaryById(currentUserId)` e exige que `user.email === invite.email`.
 
 ### RF-06 — Reação Assíncrona a Eventos do `iam`
-- Quando o usuário atualiza seu nome ou avatar no `iam` (`iam.user.updated.v1`), o `OrganizationMembersProjector` atualiza os campos desnormalizados `name` e `avatarUrl` em todas as organizações em que aquele `userId` aparece.
+- Quando o usuário atualiza seu nome ou avatar no `iam` (`iam.user.updated.v1`), o `MemberProfilesProjector` relê o perfil e atualiza a view única daquele `userId`, usada na lista de membros de todas as organizações em que ele aparece.
 - Quando uma conta é anonimizada após os 15 dias de *grace period* (`iam.user.anonymized.v1`), um Subscriber do `tenancy` remove os `Membership`s daquele `userId` (e cancela convites pendentes associados), emitindo `tenancy.member.removed.v1` para atualizar as views e liberar assentos na quota do `billing`.
 
 ---
