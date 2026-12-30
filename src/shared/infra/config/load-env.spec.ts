@@ -71,6 +71,7 @@ describe("parseEnv", () => {
     ["PORT", "70000"],
     ["APP_SLUG", CAPITALIZED_SLUG],
     ["DATABASE_URL", "mysql://x"],
+    ["DATABASE_LISTEN_URL", "mysql://listen"],
     ["MONGODB_URI", "postgresql://x"],
     ["REDIS_URL", "memcached://x"],
     ["REDIS_KEY_NAMESPACE", "no-trailing-colon"],
@@ -136,6 +137,7 @@ describe("parseEnv", () => {
       APP_NAME: "Acme Cloud",
       APP_SLUG: "acme-cloud",
       CORS_ORIGINS: ["http://localhost:5173"],
+      DATABASE_LISTEN_URL: "postgresql://user:pass@localhost:5432/acme",
       DATABASE_URL: "postgresql://user:pass@localhost:5432/acme",
       EVENT_DELIVERY_MAX_ATTEMPTS: 10,
       EVENT_HANDLER_TIMEOUT_MS: 30_000,
@@ -162,6 +164,16 @@ describe("parseEnv", () => {
       RUN_WORKERS_IN_API: false,
       TRUST_PROXY: false,
       WORKER_PORT: 3100,
+    });
+  });
+
+  it("keeps an explicit DATABASE_LISTEN_URL apart from DATABASE_URL", () => {
+    const direct = "postgresql://user:pass@direct:5432/acme";
+    const result = parseEnv({ ...VALID, DATABASE_LISTEN_URL: direct });
+
+    expect(result.value).toMatchObject({
+      DATABASE_LISTEN_URL: direct,
+      DATABASE_URL: VALID.DATABASE_URL,
     });
   });
 

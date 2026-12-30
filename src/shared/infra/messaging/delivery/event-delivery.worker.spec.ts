@@ -25,6 +25,8 @@ const delivery = (id: string): ClaimedDelivery => ({
   orderingKey: id,
 });
 
+const settle = () => new Promise((resolve) => setTimeout(resolve, 20));
+
 describe("EventDeliveryWorker", () => {
   let worker: EventDeliveryWorker | undefined;
 
@@ -33,11 +35,13 @@ describe("EventDeliveryWorker", () => {
     execute = () => Promise.resolve(),
     pending = [],
     pollIntervalMs = HOUR_MS,
+    stopTimeoutMs = HOUR_MS,
   }: {
     concurrency?: number;
     execute?: (claimed: ClaimedDelivery) => Promise<void>;
     pending?: ClaimedDelivery[];
     pollIntervalMs?: number;
+    stopTimeoutMs?: number;
   }) => {
     const claim = vi.fn((_consumers: readonly string[]) =>
       Promise.resolve(pending.shift() ?? null)
@@ -45,6 +49,7 @@ describe("EventDeliveryWorker", () => {
     const executed: string[] = [];
     const error = vi.fn();
     const env: Record<string, number> = {
+      EVENT_HANDLER_TIMEOUT_MS: stopTimeoutMs,
       EVENT_WORKER_CONCURRENCY: concurrency,
       EVENT_WORKER_POLL_INTERVAL_MS: pollIntervalMs,
     };
@@ -147,6 +152,63 @@ describe("EventDeliveryWorker", () => {
 
     release();
     await stopping;
+    expect(executed).toEqual(["1"]);
+  });
+
+  it("wake() ends the wait of an idle loop", async () => {
+    const pending: ClaimedDelivery[] = [];
+    const { claim, executed, worker: idle } = start({ pending });
+    await vi.waitFor(() => expect(claim).toHaveBeenCalledTimes(1));
+    await settle();
+
+    pending.push(delivery("new"));
+    idle.wake();
+
+    await vi.waitFor(() => expect(executed).toEqual(["new"]));
+  });
+
+  it("many wake() during a round add a single round", async () => {
+    let release: () => void = () => undefined;
+    const {
+      claim,
+      executed,
+      worker: busy,
+    } = start({
+      execute: () =>
+        new Promise((resolve) => {
+          release = resolve;
+        }),
+      pending: [delivery("1")],
+    });
+    await vi.waitFor(() => expect(executed).toEqual(["1"]));
+
+    for (let count = 0; count < 50; count += 1) {
+      busy.wake();
+    }
+    release();
+
+    // The delivery, the empty claim that ends its round and the extra round.
+    await vi.waitFor(() => expect(claim).toHaveBeenCalledTimes(3));
+    await settle();
+    expect(claim).toHaveBeenCalledTimes(3);
+  });
+
+  it("stop() abandons a delivery that outlives EVENT_HANDLER_TIMEOUT_MS", async () => {
+    let release: () => void = () => undefined;
+    const { executed, worker: stuck } = start({
+      execute: () =>
+        new Promise((resolve) => {
+          release = resolve;
+        }),
+      pending: [delivery("1"), delivery("2")],
+      stopTimeoutMs: 20,
+    });
+    await vi.waitFor(() => expect(executed).toEqual(["1"]));
+
+    await stuck.stop();
+
+    release();
+    await settle();
     expect(executed).toEqual(["1"]);
   });
 

@@ -5,7 +5,24 @@ import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import { Test } from "@nestjs/testing";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { UnitOfWork } from "@/shared/application/unit-of-work";
+import { UniqueEntityID } from "@/shared/core/domain/unique-entity-id";
+import { right } from "@/shared/core/logic/either";
+import { EnvModule } from "@/shared/infra/config/env.module";
+import { AlsRequestContext } from "@/shared/infra/context/als-request-context";
+import { RequestContextModule } from "@/shared/infra/context/request-context.module";
+import { PrismaModule } from "@/shared/infra/database/prisma/prisma.module";
+import { UnitOfWorkModule } from "@/shared/infra/database/unit-of-work.module";
+import { MessagingModule } from "@/shared/infra/messaging/messaging.module";
+import { widgetCreatedV1 } from "./support/event-contracts/widget-events.contract";
+import { getTestSchema, withOwnerClient } from "./support/postgres";
+import {
+  SLOW_HANDLER_FINISHED,
+  SLOW_HANDLER_STARTED,
+  SlowWidgetConsumer,
+} from "./support/slow-widget-consumer";
 
 // Vitest runs from the repository root (where vitest.config.mts lives).
 const ROOT = process.cwd();
@@ -26,10 +43,99 @@ const freePort = async (): Promise<number> => {
   return port;
 };
 
-/**
- * The real worker: `src/` compiled in `os.tmpdir()` and run like
- * `pnpm start:worker`, against the stores of this file.
- */
+let buildDir = "";
+const children: ChildProcess[] = [];
+
+/** `src/` and the worker fixture, compiled with the layout of the repository. */
+beforeAll(() => {
+  buildDir = mkdtempSync(join(tmpdir(), "worker-process-"));
+  execFileSync(
+    SWC,
+    [
+      "src",
+      "test/support",
+      "--out-dir",
+      buildDir,
+      "--config-file",
+      ".swcrc",
+      // The i18n dictionaries (`assets` in nest-cli.json).
+      "--copy-files",
+      "--ignore",
+      "**/*.spec.ts,**/*.int-spec.ts",
+    ],
+    { cwd: ROOT, stdio: "pipe" }
+  );
+}, BOOT_TIMEOUT_MS);
+
+afterAll(() => {
+  for (const child of children) {
+    child.kill("SIGKILL");
+  }
+  rmSync(buildDir, { force: true, recursive: true });
+});
+
+interface WorkerProcess {
+  readonly baseUrl: string;
+  readonly child: ChildProcess;
+  readonly events: () => unknown[];
+  readonly stderr: () => string;
+}
+
+/** Runs `entry` like `pnpm start:worker`, against the stores of this file. */
+const startWorker = async (
+  entry: string,
+  env: NodeJS.ProcessEnv = {}
+): Promise<WorkerProcess> => {
+  const port = await freePort();
+  const child = spawn(
+    process.execPath,
+    ["--require", "./src/instrumentation.js", entry],
+    {
+      cwd: buildDir,
+      env: {
+        APP_NAME: "Acme Cloud",
+        APP_SLUG: "acme-cloud",
+        CORS_ORIGINS: "http://localhost:5173",
+        DATABASE_URL: process.env.DATABASE_URL,
+        LOG_LEVEL: "info",
+        MONGODB_URI: process.env.MONGODB_URI,
+        NODE_ENV: "test",
+        NODE_PATH: resolve(ROOT, "node_modules"),
+        OTEL_EXPORTER_OTLP_ENDPOINT: "http://127.0.0.1:4318",
+        PROCESS_ROLE: "worker",
+        REDIS_KEY_NAMESPACE: process.env.REDIS_KEY_NAMESPACE,
+        REDIS_URL: process.env.REDIS_URL,
+        WORKER_PORT: String(port),
+        ...env,
+      },
+      stdio: ["ignore", "pipe", "pipe"],
+    }
+  );
+  children.push(child);
+  let stdout = "";
+  let stderr = "";
+  child.stdout.on("data", (chunk: Buffer) => {
+    stdout += chunk.toString();
+  });
+  child.stderr.on("data", (chunk: Buffer) => {
+    stderr += chunk.toString();
+  });
+  await vi.waitFor(
+    () => expect(stdout + stderr).toContain("app.bootstrap.completed"),
+    { interval: 100, timeout: BOOT_TIMEOUT_MS / 2 }
+  );
+  return {
+    baseUrl: `http://127.0.0.1:${port}`,
+    child,
+    events: () =>
+      stdout
+        .split("\n")
+        .filter((line) => line.length > 0)
+        .map((line) => (JSON.parse(line) as { event?: string }).event),
+    stderr: () => stderr,
+  };
+};
+
 describe("main.worker (T4.03a)", () => {
   /** Raw OTLP trace bodies; protobuf keeps strings as plain UTF-8. */
   let traces = "";
@@ -43,85 +149,23 @@ describe("main.worker (T4.03a)", () => {
       response.end();
     });
   });
-  let buildDir = "";
-  let baseUrl = "";
-  let stdout = "";
-  let stderr = "";
-  let worker: ChildProcess | undefined;
-
-  const events = (): unknown[] =>
-    stdout
-      .split("\n")
-      .filter((line) => line.length > 0)
-      .map((line) => (JSON.parse(line) as { event?: string }).event);
+  let worker: WorkerProcess;
 
   beforeAll(async () => {
-    buildDir = mkdtempSync(join(tmpdir(), "worker-process-"));
-    execFileSync(
-      SWC,
-      [
-        "src",
-        "--out-dir",
-        buildDir,
-        "--config-file",
-        ".swcrc",
-        "--strip-leading-paths",
-        // The i18n dictionaries (`assets` in nest-cli.json).
-        "--copy-files",
-        "--ignore",
-        "**/*.spec.ts,**/*.int-spec.ts",
-      ],
-      { cwd: ROOT, stdio: "pipe" }
-    );
     const collectorPort = await listen(collector);
-    const port = await freePort();
-    baseUrl = `http://127.0.0.1:${port}`;
-
-    worker = spawn(
-      process.execPath,
-      ["--require", "./instrumentation.js", "main.worker.js"],
-      {
-        cwd: buildDir,
-        env: {
-          APP_NAME: "Acme Cloud",
-          APP_SLUG: "acme-cloud",
-          CORS_ORIGINS: "http://localhost:5173",
-          DATABASE_URL: process.env.DATABASE_URL,
-          LOG_LEVEL: "info",
-          MONGODB_URI: process.env.MONGODB_URI,
-          NODE_ENV: "test",
-          NODE_PATH: resolve(ROOT, "node_modules"),
-          OTEL_EXPORTER_OTLP_ENDPOINT: `http://127.0.0.1:${collectorPort}`,
-          PROCESS_ROLE: "worker",
-          REDIS_KEY_NAMESPACE: process.env.REDIS_KEY_NAMESPACE,
-          REDIS_URL: process.env.REDIS_URL,
-          WORKER_PORT: String(port),
-        },
-        stdio: ["ignore", "pipe", "pipe"],
-      }
-    );
-    worker.stdout?.on("data", (chunk: Buffer) => {
-      stdout += chunk.toString();
+    worker = await startWorker("src/main.worker.js", {
+      OTEL_EXPORTER_OTLP_ENDPOINT: `http://127.0.0.1:${collectorPort}`,
     });
-    worker.stderr?.on("data", (chunk: Buffer) => {
-      stderr += chunk.toString();
-    });
-    await vi.waitFor(
-      () => expect(stdout + stderr).toContain("app.bootstrap.completed"),
-      { interval: 100, timeout: BOOT_TIMEOUT_MS / 2 }
-    );
   }, BOOT_TIMEOUT_MS);
 
   afterAll(() => {
-    worker?.kill("SIGKILL");
     collector.close();
-    rmSync(buildDir, { force: true, recursive: true });
   });
 
   it("answers the probes and /metrics", async () => {
-    const live = await fetch(`${baseUrl}/health/live`);
-    const ready = await fetch(`${baseUrl}/health/ready`);
-    const metrics = await fetch(`${baseUrl}/metrics`);
+    const live = await fetch(`${worker.baseUrl}/health/live`);
+    const ready = await fetch(`${worker.baseUrl}/health/ready`);
+    const metrics = await fetch(`${worker.baseUrl}/metrics`);
 
     expect(live.status).toBe(200);
     expect(ready.status).toBe(200);
@@ -136,7 +180,7 @@ describe("main.worker (T4.03a)", () => {
   it.each(["/docs", "/docs/openapi.json", "/v1/organizations"])(
     "answers 404 Problem Details on %s",
     async (path) => {
-      const response = await fetch(`${baseUrl}${path}`);
+      const response = await fetch(`${worker.baseUrl}${path}`);
 
       expect(response.status).toBe(404);
       expect(response.headers.get("content-type")).toContain(
@@ -147,22 +191,96 @@ describe("main.worker (T4.03a)", () => {
 
   // Last on purpose: it ends the process the tests above talk to.
   it("shuts down gracefully on SIGTERM and exports spans as the worker", async () => {
-    if (worker === undefined) {
-      throw new Error("The worker did not start");
-    }
-    const exited = once(worker, "exit");
-    worker.kill("SIGTERM");
+    const exited = once(worker.child, "exit");
+    worker.child.kill("SIGTERM");
 
     // `registerGracefulShutdown` re-raises the signal: no exit code.
     expect(await exited).toEqual([null, "SIGTERM"]);
-    expect(events()).toEqual(
+    expect(worker.events()).toEqual(
       expect.arrayContaining([
         "app.shutdown.initiated",
         "app.shutdown.completed",
       ])
     );
-    expect(stderr).toBe("");
+    expect(worker.stderr()).toBe("");
     expect(traces).toContain("acme-cloud-worker");
     expect(traces).not.toContain("acme-cloud-api");
   }, 20_000);
+});
+
+describe("SIGTERM with a delivery in progress (T4.11c)", () => {
+  /** What a Command does in the API: this process runs no worker. */
+  const publish = async (): Promise<void> => {
+    const moduleRef = await Test.createTestingModule({
+      imports: [
+        EnvModule,
+        RequestContextModule,
+        PrismaModule,
+        UnitOfWorkModule,
+        MessagingModule,
+      ],
+      providers: [SlowWidgetConsumer],
+    }).compile();
+    await moduleRef.init();
+    const uow = moduleRef.get(UnitOfWork);
+    await moduleRef.get(AlsRequestContext).runAsSystem(() =>
+      uow.execute(() => {
+        uow.addIntegrationEvent(widgetCreatedV1, {
+          aggregateId: UniqueEntityID.create().toString(),
+          aggregateVersion: 1,
+          payload: {
+            organizationId: UniqueEntityID.create().toString(),
+            title: "Widget",
+          },
+        });
+        return Promise.resolve(right(undefined));
+      })
+    );
+    await moduleRef.close();
+  };
+
+  const pendingDeliveries = () =>
+    withOwnerClient(getTestSchema().migrationUrl, async (owner) => {
+      const { rows } = await owner.query(
+        "SELECT attempts, status FROM event_deliveries"
+      );
+      return rows;
+    });
+
+  it(
+    "finishes the delivery before the stores close, then exits",
+    async () => {
+      const running = await startWorker("test/support/slow-worker.main.js", {
+        // Only the notification can start the delivery in time.
+        EVENT_WORKER_POLL_INTERVAL_MS: "60000",
+        OTEL_SDK_DISABLED: "true",
+      });
+      await vi.waitFor(
+        () => expect(running.events()).toContain("event.listener.connected"),
+        { timeout: 5000 }
+      );
+      await publish();
+      await vi.waitFor(
+        () => expect(running.events()).toContain(SLOW_HANDLER_STARTED),
+        { timeout: 5000 }
+      );
+      expect(await pendingDeliveries()).toHaveLength(1);
+
+      const exited = once(running.child, "exit");
+      running.child.kill("SIGTERM");
+
+      // `registerGracefulShutdown` re-raises the signal: no exit code.
+      expect(await exited).toEqual([null, "SIGTERM"]);
+      expect(running.events().slice(-4)).toEqual([
+        SLOW_HANDLER_STARTED,
+        "app.shutdown.initiated",
+        SLOW_HANDLER_FINISHED,
+        "app.shutdown.completed",
+      ]);
+      // Its effect and `DELETE` committed: PostgreSQL was still open.
+      expect(await pendingDeliveries()).toEqual([]);
+      expect(running.stderr()).toBe("");
+    },
+    BOOT_TIMEOUT_MS
+  );
 });
