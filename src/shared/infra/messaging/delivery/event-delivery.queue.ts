@@ -49,6 +49,8 @@ export interface ClaimedDelivery {
   /** As stored in the Outbox: validate it with the contract before use. */
   readonly envelope: unknown;
   readonly eventId: string;
+  /** From its own column: trusted even when the envelope is invalid. */
+  readonly eventName: string;
   readonly id: string;
   readonly orderingKey: string;
 }
@@ -105,6 +107,7 @@ export class EventDeliveryQueue {
          AND event.id = delivery.event_id
       RETURNING delivery.id,
                 delivery.event_id AS "eventId",
+                event.event_name AS "eventName",
                 delivery.consumer,
                 delivery.ordering_key AS "orderingKey",
                 delivery.attempts,

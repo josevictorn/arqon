@@ -2,6 +2,7 @@ import { Injectable } from "@nestjs/common";
 import { IntegrationEventConsumer } from "@/shared/application/messaging/integration-event-consumer.decorator";
 import {
   type DeliveryInfo,
+  type IntegrationEventHandler,
   OnIntegrationEvent,
 } from "@/shared/application/messaging/on-integration-event.decorator";
 import { type Either, right } from "@/shared/core/logic/either";
@@ -49,5 +50,21 @@ export class WidgetRecorderConsumer {
   ): Promise<Either<never, void>> {
     this.handled.push({ delivery, eventId, method });
     return Promise.resolve(right(undefined));
+  }
+}
+
+/** Runs whatever the test puts in `script`; by default, nothing. */
+@Injectable()
+@IntegrationEventConsumer({ name: "example.widget-scripted" })
+export class ScriptedWidgetConsumer {
+  script: IntegrationEventHandler<typeof widgetCreatedV1> = () =>
+    Promise.resolve(right(undefined));
+
+  @OnIntegrationEvent(widgetCreatedV1)
+  onCreated(
+    event: WidgetCreatedV1,
+    delivery: DeliveryInfo
+  ): Promise<Either<unknown, unknown>> {
+    return this.script(event, delivery);
   }
 }

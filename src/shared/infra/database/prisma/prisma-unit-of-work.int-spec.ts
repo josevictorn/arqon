@@ -37,6 +37,7 @@ import { getTestSchema, withOwnerClient } from "@/test/support/postgres";
 import { UnitOfWorkModule } from "../unit-of-work.module";
 import { PrismaModule } from "./prisma.module";
 import { PrismaService } from "./prisma.service";
+import { PrismaUnitOfWork } from "./prisma-unit-of-work";
 
 const UUID_V7 =
   /^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/u;
@@ -333,7 +334,25 @@ describe("PrismaUnitOfWork (int)", () => {
 
   describe("pg_notify('outbox_new_event')", () => {
     let listener: pg.Client;
-    let notifications: string[];
+    let received: pg.Notification[];
+    let ownPids: Set<number>;
+
+    /**
+     * `NOTIFY` reaches the whole database, so the listener also hears the test
+     * files running in parallel: keep what our transactions sent.
+     */
+    const notifications = () =>
+      received
+        .filter(({ processId }) => ownPids.has(processId))
+        .map(({ channel }) => channel);
+
+    /** Call it inside each transaction under test. */
+    const trackPid = async () => {
+      const [row] = await prisma.client.$queryRaw<
+        { pid: number }[]
+      >`SELECT pg_backend_pid() AS pid`;
+      ownPids.add(row?.pid as number);
+    };
 
     const waitFor = async (condition: () => boolean, timeoutMs = 2000) => {
       const start = Date.now();
@@ -356,13 +375,14 @@ describe("PrismaUnitOfWork (int)", () => {
       listener = new pg.Client({ connectionString: url.toString() });
       await listener.connect();
       listener.on("notification", (message) => {
-        notifications.push(message.channel);
+        received.push(message);
       });
       await listener.query(`LISTEN ${OUTBOX_CHANNEL}`);
     });
 
     beforeEach(() => {
-      notifications = [];
+      received = [];
+      ownPids = new Set();
     });
 
     afterAll(async () => {
@@ -372,18 +392,19 @@ describe("PrismaUnitOfWork (int)", () => {
     it("notifies once per transaction, only after the commit", async () => {
       await inContext(() =>
         uow.execute(async () => {
+          await trackPid();
           addEvent();
           addEvent();
           // Still inside the transaction: nothing delivered yet.
           await new Promise((resolve) => setTimeout(resolve, 100));
-          expect(notifications).toEqual([]);
+          expect(notifications()).toEqual([]);
           return right(undefined);
         })
       );
 
-      await waitFor(() => notifications.length > 0);
+      await waitFor(() => notifications().length > 0);
       await new Promise((resolve) => setTimeout(resolve, 100));
-      expect(notifications).toEqual([OUTBOX_CHANNEL]);
+      expect(notifications()).toEqual([OUTBOX_CHANNEL]);
     });
 
     it("does not notify when the transaction is rolled back after pg_notify", async () => {
@@ -392,6 +413,7 @@ describe("PrismaUnitOfWork (int)", () => {
       await expect(
         inContext(() =>
           uow.execute(async () => {
+            await trackPid();
             addEvent();
             await uow.execute(async () => left("inner failure"));
             return right(undefined);
@@ -400,32 +422,33 @@ describe("PrismaUnitOfWork (int)", () => {
       ).rejects.toBeInstanceOf(UnitOfWorkRollbackOnlyError);
 
       await new Promise((resolve) => setTimeout(resolve, 300));
-      expect(notifications).toEqual([]);
+      expect(notifications()).toEqual([]);
     });
 
     it("does not notify when nobody consumes the event", async () => {
       const aggregateId = UniqueEntityID.create().toString();
       await inContext(() =>
-        uow.execute(() => {
+        uow.execute(async () => {
+          await trackPid();
           uow.addIntegrationEvent(probeIgnored, {
             aggregateId,
             aggregateVersion: 1,
             payload: { label: "ignored" },
           });
-          return Promise.resolve(right(undefined));
+          return right(undefined);
         })
       );
 
       await expect(outboxOf(aggregateId)).resolves.toHaveLength(1);
       await new Promise((resolve) => setTimeout(resolve, 300));
-      expect(notifications).toEqual([]);
+      expect(notifications()).toEqual([]);
     });
 
     it("does not notify when there are no Integration Events", async () => {
-      await inContext(() => uow.execute(async () => right(undefined)));
+      await inContext(() => uow.execute(async () => right(await trackPid())));
 
       await new Promise((resolve) => setTimeout(resolve, 300));
-      expect(notifications).toEqual([]);
+      expect(notifications()).toEqual([]);
     });
   });
 
@@ -450,6 +473,17 @@ describe("PrismaUnitOfWork (int)", () => {
       expect(outer).toBeDefined();
       expect(inner).toBe(outer);
     });
+
+    it("lets executeWithTimeout outlive the 5 s of Prisma", async () => {
+      await inContext(() =>
+        moduleRef.get(PrismaUnitOfWork).executeWithTimeout(10_000, async () => {
+          await new Promise((resolve) => setTimeout(resolve, 5500));
+          return right(await insertProbe("slow-uow"));
+        })
+      );
+
+      await expect(countProbes("slow-uow")).resolves.toBe(1);
+    }, 15_000);
 
     it("keeps repositories on the root client outside execute", async () => {
       await insertProbe("outside-uow");

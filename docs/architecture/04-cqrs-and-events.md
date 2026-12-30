@@ -283,7 +283,7 @@ O worker é um processo próprio (`pnpm start:worker`). Em desenvolvimento, `RUN
 
 ## 5.8. Subscribers de Integration Events ([ADR-0039, item 6](../decisions/0039-entrega-de-integration-events-por-fila-no-postgres.md#decisão))
 
-O subscriber executa regra de negócio em reação a um evento. Fica em `application/subscribers/`, sem classe base e sem importar `infra/` (execução na T4.11b):
+O subscriber executa regra de negócio em reação a um evento. Fica em `application/subscribers/`, sem classe base e sem importar `infra/`:
 
 ```typescript
 // src/modules/billing/application/subscribers/on-organization-created.subscriber.ts

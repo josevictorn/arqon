@@ -25,6 +25,7 @@ import { type Either, type Left, left } from "@/shared/core/logic/either";
 import { buildEventDeliveries } from "@/shared/infra/messaging/build-event-deliveries";
 import { OUTBOX_CHANNEL } from "@/shared/infra/messaging/outbox-channel";
 import { OptimisticLockException } from "../optimistic-lock.exception";
+import { UnitOfWorkTimeoutError } from "../unit-of-work-timeout.error";
 import { buildOutboxEvent, type OutboxEvent } from "./build-outbox-event";
 import type { Prisma } from "./generated/client";
 import { PrismaService } from "./prisma.service";
@@ -36,6 +37,32 @@ interface UnitOfWorkScope {
   readonly outbox: OutboxEvent[];
   rollbackOnly: boolean;
 }
+
+/**
+ * How much later than ours Prisma's own transaction timeout fires. Ours must
+ * come first: Prisma's rolls back, but keeps waiting for the callback, so a
+ * handler that never settles would never return.
+ */
+const PRISMA_TIMEOUT_MARGIN_MS = 5000;
+
+/** Rejects after `timeoutMs`; `work` itself cannot be cancelled. */
+const withTimeout = async <T>(
+  timeoutMs: number,
+  work: () => Promise<T>
+): Promise<T> => {
+  let timer: NodeJS.Timeout | undefined;
+  const expired = new Promise<never>((_resolve, reject) => {
+    timer = setTimeout(
+      () => reject(new UnitOfWorkTimeoutError(timeoutMs)),
+      timeoutMs
+    );
+  });
+  try {
+    return await Promise.race([work(), expired]);
+  } finally {
+    clearTimeout(timer);
+  }
+};
 
 /** Carries a `Left` out of `$transaction` so that Prisma rolls back. */
 class LeftRollback {
@@ -67,40 +94,28 @@ export class PrismaUnitOfWork extends UnitOfWork {
     super();
   }
 
-  async execute<L, R>(
+  execute<L, R>(
     work: () => Promise<Either<L, R>>
   ): Promise<Either<L | ConcurrencyError, R>> {
-    const outer = this.scopes.getStore();
-    if (outer !== undefined) {
-      return this.executeNested(outer, work);
-    }
+    return this.run(work);
+  }
 
-    const context = this.requestContext.current();
-    if (context === undefined) {
-      throw new RequestContextNotActiveError("execute (UnitOfWork)");
-    }
-
-    try {
-      return await this.prisma.rootClient.$transaction((tx) => {
-        const scope: UnitOfWorkScope = {
-          aggregates: new Set(),
-          context,
-          outbox: [],
-          rollbackOnly: false,
-        };
-        return this.prisma.runInTransaction(tx, () =>
-          this.scopes.run(scope, () => this.runOutermost(tx, scope, work))
-        );
-      });
-    } catch (error) {
-      if (error instanceof LeftRollback) {
-        return error.result as Left<L, R>;
-      }
-      if (error instanceof OptimisticLockException) {
-        return left(new ConcurrencyError(error.resource, error.id));
-      }
-      throw error;
-    }
+  /**
+   * `execute` in a transaction that may last up to `timeoutMs`, instead of
+   * Prisma's 5 s. Only for the `EventDeliveryExecutor` (ADR-0039): it is not
+   * part of the `UnitOfWork` port. Nested, it joins the outer transaction and
+   * its timeout.
+   *
+   * On timeout nothing is written, but `work` keeps running: its next query
+   * fails, while external I/O already started may still complete.
+   *
+   * @throws UnitOfWorkTimeoutError after the rollback.
+   */
+  executeWithTimeout<L, R>(
+    timeoutMs: number,
+    work: () => Promise<Either<L, R>>
+  ): Promise<Either<L | ConcurrencyError, R>> {
+    return this.run(work, timeoutMs);
   }
 
   track(aggregate: AggregateRoot<unknown>): void {
@@ -115,6 +130,55 @@ export class PrismaUnitOfWork extends UnitOfWork {
     // Actor/tenant may change during the request (guards): read them now.
     const context = this.requestContext.current() ?? scope.context;
     scope.outbox.push(buildOutboxEvent(contract, event, context));
+  }
+
+  private async run<L, R>(
+    work: () => Promise<Either<L, R>>,
+    timeoutMs?: number
+  ): Promise<Either<L | ConcurrencyError, R>> {
+    const outer = this.scopes.getStore();
+    if (outer !== undefined) {
+      return this.executeNested(outer, work);
+    }
+
+    const context = this.requestContext.current();
+    if (context === undefined) {
+      throw new RequestContextNotActiveError("execute (UnitOfWork)");
+    }
+
+    const transactionOptions =
+      timeoutMs === undefined
+        ? undefined
+        : { timeout: timeoutMs + PRISMA_TIMEOUT_MARGIN_MS };
+    try {
+      return await this.prisma.rootClient.$transaction((tx) => {
+        const scope: UnitOfWorkScope = {
+          aggregates: new Set(),
+          context,
+          outbox: [],
+          rollbackOnly: false,
+        };
+        return this.prisma.runInTransaction(tx, () =>
+          this.scopes.run(scope, () => {
+            if (timeoutMs === undefined) {
+              return this.runOutermost(tx, scope, work);
+            }
+            return withTimeout(timeoutMs, async () => {
+              await this.applyStatementTimeout(tx, timeoutMs);
+              return this.runOutermost(tx, scope, work);
+            });
+          })
+        );
+      }, transactionOptions);
+    } catch (error) {
+      if (error instanceof LeftRollback) {
+        return error.result as Left<L, R>;
+      }
+      if (error instanceof OptimisticLockException) {
+        return left(new ConcurrencyError(error.resource, error.id));
+      }
+      throw error;
+    }
   }
 
   private async runOutermost<L, R>(
@@ -181,6 +245,17 @@ export class PrismaUnitOfWork extends UnitOfWork {
       scope.rollbackOnly = true;
       throw error;
     }
+  }
+
+  /**
+   * The rollback waits for the query in progress: without this limit, one
+   * stuck on a lock would hold the connection long after the timeout.
+   */
+  private async applyStatementTimeout(
+    tx: Prisma.TransactionClient,
+    timeoutMs: number
+  ): Promise<void> {
+    await tx.$executeRaw`SELECT set_config('statement_timeout', ${String(timeoutMs)}, true)`;
   }
 
   /** `is_local = true`: the tenant never outlives the transaction (ADR-0017, rule 3). */

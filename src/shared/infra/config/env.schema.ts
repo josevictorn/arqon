@@ -43,6 +43,8 @@ const DEFAULT_LOG_SLOW_THRESHOLD_MS = 500;
 const DEFAULT_HEALTH_CHECK_TIMEOUT_MS = 1000;
 const DEFAULT_EVENT_DELIVERY_MAX_ATTEMPTS = 10;
 const DEFAULT_EVENT_HANDLER_TIMEOUT_MS = 30_000;
+const DEFAULT_EVENT_WORKER_CONCURRENCY = 4;
+const DEFAULT_EVENT_WORKER_POLL_INTERVAL_MS = 5000;
 const DEFAULT_RATE_LIMIT_LIMIT = 100;
 const DEFAULT_RATE_LIMIT_TTL_MS = 60_000;
 const DEFAULT_RATE_LIMIT_ORG_RPM = 600;
@@ -91,6 +93,18 @@ export const envSchema = z
       .int()
       .positive()
       .default(DEFAULT_EVENT_HANDLER_TIMEOUT_MS),
+    /** Deliveries each process runs at once; each one holds a connection. */
+    EVENT_WORKER_CONCURRENCY: z.coerce
+      .number()
+      .int()
+      .positive()
+      .default(DEFAULT_EVENT_WORKER_CONCURRENCY),
+    /** Wait of the delivery worker between two looks at an empty queue. */
+    EVENT_WORKER_POLL_INTERVAL_MS: z.coerce
+      .number()
+      .int()
+      .positive()
+      .default(DEFAULT_EVENT_WORKER_POLL_INTERVAL_MS),
     /** Timeout of each `/health/ready` check (T3.08c); a slower one is `down`. */
     HEALTH_CHECK_TIMEOUT_MS: z.coerce
       .number()

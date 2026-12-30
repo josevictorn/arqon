@@ -1,9 +1,11 @@
 import { Module } from "@nestjs/common";
+import { EventDeliveryExecutor } from "./delivery/event-delivery.executor";
 import { EventDeliveryQueue } from "./delivery/event-delivery.queue";
+import { EventDeliveryWorker } from "./delivery/event-delivery.worker";
 
 /**
- * Background workers (ADR-0039): the delivery worker (T4.11b/c) and the
- * Outbox cleanup (T4.12b) plug in here. Loaded by the worker process and, with
+ * Background workers (ADR-0039): the delivery worker (T4.11b), its
+ * `LISTEN` (T4.11c) and the Outbox cleanup (T4.12b) plug in here. Loaded by the worker process and, with
  * `RUN_WORKERS_IN_API=true`, by the API.
  *
  * Shutdown order: delivery worker → `LISTEN` connection → stores. Whatever
@@ -12,5 +14,7 @@ import { EventDeliveryQueue } from "./delivery/event-delivery.queue";
  * modules last. So never mark this module `@Global()`
  * (`test/workers-module.e2e-spec.ts` guards it).
  */
-@Module({ providers: [EventDeliveryQueue] })
+@Module({
+  providers: [EventDeliveryQueue, EventDeliveryExecutor, EventDeliveryWorker],
+})
 export class WorkersModule {}
