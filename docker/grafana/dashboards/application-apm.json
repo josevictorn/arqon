@@ -67,7 +67,7 @@
         "includeAll": true,
         "multi": true,
         "allValue": ".+",
-        "query": "http.request.completed,kafka.event.processed,kafka.event.skipped_idempotent,kafka.event.retry,kafka.event.dlq,resilience.circuit_breaker.opened,app.bootstrap.completed",
+        "query": "http.request.completed,event.delivery.completed,event.delivery.failed,event.delivery.dead,event.delivery.lease_lost,resilience.circuit_breaker.opened,app.bootstrap.completed",
         "current": {
           "text": ["All"],
           "value": ["$__all"]
@@ -511,7 +511,7 @@
     {
       "type": "timeseries",
       "title": "Canonical events by type",
-      "description": "http.request.completed, kafka.event.processed, kafka.event.dlq, resilience.circuit_breaker.opened…",
+      "description": "http.request.completed, event.delivery.completed, event.delivery.dead, resilience.circuit_breaker.opened…",
       "datasource": {
         "type": "loki",
         "uid": "loki"

@@ -1,8 +1,10 @@
 import { Module } from "@nestjs/common";
 import { EventDeliveryExecutor } from "./delivery/event-delivery.executor";
 import { EventDeliveryListener } from "./delivery/event-delivery.listener";
+import { EventDeliveryMetrics } from "./delivery/event-delivery.metrics";
 import { EventDeliveryQueue } from "./delivery/event-delivery.queue";
 import { EventDeliveryWorker } from "./delivery/event-delivery.worker";
+import { EventQueueMetrics } from "./delivery/event-queue.metrics";
 
 /**
  * Background workers (ADR-0039): the delivery worker (T4.11b), its `LISTEN`
@@ -18,6 +20,8 @@ import { EventDeliveryWorker } from "./delivery/event-delivery.worker";
 @Module({
   providers: [
     EventDeliveryQueue,
+    EventDeliveryMetrics,
+    EventQueueMetrics,
     EventDeliveryExecutor,
     EventDeliveryWorker,
     EventDeliveryListener,

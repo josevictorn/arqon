@@ -174,7 +174,9 @@ describe("main.worker (T4.03a)", () => {
       status: "ok",
     });
     expect(metrics.status).toBe(200);
-    expect(await metrics.text()).toContain("acme_cloud_process_cpu");
+    const exposed = await metrics.text();
+    expect(exposed).toContain("acme_cloud_process_cpu");
+    expect(exposed).toContain("acme_cloud_event_deliveries_pending");
   });
 
   it.each(["/docs", "/docs/openapi.json", "/v1/organizations"])(
@@ -271,10 +273,11 @@ describe("SIGTERM with a delivery in progress (T4.11c)", () => {
 
       // `registerGracefulShutdown` re-raises the signal: no exit code.
       expect(await exited).toEqual([null, "SIGTERM"]);
-      expect(running.events().slice(-4)).toEqual([
+      expect(running.events().slice(-5)).toEqual([
         SLOW_HANDLER_STARTED,
         "app.shutdown.initiated",
         SLOW_HANDLER_FINISHED,
+        "event.delivery.completed",
         "app.shutdown.completed",
       ]);
       // Its effect and `DELETE` committed: PostgreSQL was still open.
