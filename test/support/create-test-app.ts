@@ -49,6 +49,9 @@ const applyOverride = (
  * line) against the PostgreSQL schema, MongoDB database and Redis namespace
  * of the running file (`test/setup-e2e.ts`, T3.11).
  *
+ * `RUN_WORKERS_IN_API` is `false` here (`test/setup-e2e.ts`). To load the
+ * `WorkersModule`, `vi.stubEnv("RUN_WORKERS_IN_API", "true")` before the call.
+ *
  * Call it in `beforeAll`. The app is imported here, not at the top of the
  * file, so no module can read the database URLs before the setup points them
  * at the file's own stores.
@@ -59,19 +62,29 @@ export const createTestApp = async (
   const [
     { AppModule },
     { EnvService },
+    { InvalidEnvError, parseProcessEnv },
     { configureHttpApp },
     { createFastifyAdapter },
     { LOG_DESTINATION },
   ] = await Promise.all([
     import("../../src/app.module"),
     import("@/shared/infra/config/env.service"),
+    import("@/shared/infra/config/load-env"),
     import("@/shared/infra/http/bootstrap/configure-http-app"),
     import("@/shared/infra/http/bootstrap/create-fastify-adapter"),
     import("@/shared/infra/observability/logging/root-logger"),
   ]);
 
+  const env = parseProcessEnv();
+  if (env.isLeft()) {
+    throw new InvalidEnvError(env.value);
+  }
+
   const builder = Test.createTestingModule({
-    imports: [AppModule, ...(options.imports ?? [])],
+    imports: [
+      AppModule.register({ runWorkers: env.value.RUN_WORKERS_IN_API }),
+      ...(options.imports ?? []),
+    ],
   });
   if (options.logDestination !== undefined) {
     builder.overrideProvider(LOG_DESTINATION).useValue(options.logDestination);

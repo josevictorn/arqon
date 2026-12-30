@@ -9,6 +9,8 @@ process.env.NODE_ENV ??= "test";
 process.env.LOG_LEVEL ??= "silent";
 // T3.08b: no SDK, no OTLP export; only test/tracing.e2e-spec.ts traces.
 process.env.OTEL_SDK_DISABLED ??= "true";
+// T4.03a: `.env.example` turns it on; a test that wants the workers stubs it.
+process.env.RUN_WORKERS_IN_API ??= "false";
 
 // `.env` (local overrides, CI copies `.env.example`), then `.env.example`
 // to fill whatever is missing, so a fresh clone runs without a `.env`.

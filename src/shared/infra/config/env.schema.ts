@@ -11,6 +11,8 @@ export const LOG_LEVELS = [
 ] as const;
 /** `OTEL_LOGS_EXPORTER` values the app supports (ADR-0034). */
 export const OTEL_LOGS_EXPORTERS = ["otlp", "none"] as const;
+/** Entrypoint of the process: `main.ts` or `main.worker.ts` (T4.03a). */
+export const PROCESS_ROLES = ["api", "worker"] as const;
 
 export type NodeEnv = (typeof NODE_ENVS)[number];
 export type LogLevel = (typeof LOG_LEVELS)[number];
@@ -35,6 +37,7 @@ const DEFAULT_OTEL_LOGS_EXPORTER: Readonly<Record<NodeEnv, OtelLogsExporter>> =
   };
 
 const DEFAULT_PORT = 3000;
+const DEFAULT_WORKER_PORT = 3100;
 const MAX_PORT = 65_535;
 const DEFAULT_LOG_SLOW_THRESHOLD_MS = 500;
 const DEFAULT_HEALTH_CHECK_TIMEOUT_MS = 1000;
@@ -96,6 +99,11 @@ export const envSchema = z
     OTEL_SDK_DISABLED: z.stringbool().default(false),
     OTEL_SERVICE_NAME: z.string().trim().min(1).optional(),
     PORT: z.coerce.number().int().min(1).max(MAX_PORT).default(DEFAULT_PORT),
+    /**
+     * Set by the `start:worker` / `dev:worker` scripts, not by `.env`: names
+     * the service (`${APP_SLUG}-worker`) before any module is loaded.
+     */
+    PROCESS_ROLE: z.enum(PROCESS_ROLES).default("api"),
     /** Global limit per user (or IP, without one) of each route (T3.09). */
     RATE_LIMIT_DEFAULT_LIMIT: z.coerce
       .number()
@@ -126,8 +134,17 @@ export const envSchema = z
       .regex(REDIS_KEY_NAMESPACE_PATTERN)
       .default(""),
     REDIS_URL: z.url({ protocol: REDIS_PROTOCOL }),
+    /** Loads the `WorkersModule` in the API process too (ADR-0039, item 9). */
+    RUN_WORKERS_IN_API: z.stringbool().default(false),
     /** Trust `X-Forwarded-*` (only behind a known proxy / load balancer). */
     TRUST_PROXY: z.stringbool().default(false),
+    /** Probes and `/metrics` of the worker process (`main.worker.ts`). */
+    WORKER_PORT: z.coerce
+      .number()
+      .int()
+      .min(1)
+      .max(MAX_PORT)
+      .default(DEFAULT_WORKER_PORT),
   })
   .transform(
     ({
@@ -142,7 +159,8 @@ export const envSchema = z
       LOG_LEVEL: LOG_LEVEL ?? DEFAULT_LOG_LEVEL[env.NODE_ENV],
       OTEL_LOGS_EXPORTER:
         OTEL_LOGS_EXPORTER ?? DEFAULT_OTEL_LOGS_EXPORTER[env.NODE_ENV],
-      OTEL_SERVICE_NAME: OTEL_SERVICE_NAME ?? `${env.APP_SLUG}-api`,
+      OTEL_SERVICE_NAME:
+        OTEL_SERVICE_NAME ?? `${env.APP_SLUG}-${env.PROCESS_ROLE}`,
     })
   );
 

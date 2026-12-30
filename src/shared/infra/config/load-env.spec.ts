@@ -57,6 +57,8 @@ describe("parseEnv", () => {
       RATE_LIMIT_DEFAULT_LIMIT: 100,
       RATE_LIMIT_DEFAULT_TTL_MS: 60_000,
       RATE_LIMIT_ORG_DEFAULT_RPM: 600,
+      RUN_WORKERS_IN_API: true,
+      WORKER_PORT: 3100,
     });
   });
 
@@ -138,13 +140,47 @@ describe("parseEnv", () => {
       OTEL_SDK_DISABLED: false,
       OTEL_SERVICE_NAME: "acme-cloud-api",
       PORT: 3000,
+      PROCESS_ROLE: "api",
       RATE_LIMIT_DEFAULT_LIMIT: 100,
       RATE_LIMIT_DEFAULT_TTL_MS: 60_000,
       RATE_LIMIT_ORG_DEFAULT_RPM: 600,
       REDIS_KEY_NAMESPACE: "",
       REDIS_URL: "redis://localhost:6379",
+      RUN_WORKERS_IN_API: false,
       TRUST_PROXY: false,
+      WORKER_PORT: 3100,
     });
+  });
+
+  it("names the service after PROCESS_ROLE unless OTEL_SERVICE_NAME is set", () => {
+    const worker = parseEnv({ ...VALID, PROCESS_ROLE: "worker" });
+    const named = parseEnv({
+      ...VALID,
+      OTEL_SERVICE_NAME: "custom",
+      PROCESS_ROLE: "worker",
+    });
+
+    expect(worker.value).toMatchObject({
+      OTEL_SERVICE_NAME: "acme-cloud-worker",
+    });
+    expect(named.value).toMatchObject({ OTEL_SERVICE_NAME: "custom" });
+  });
+
+  it.each([
+    ["PROCESS_ROLE", "cron"],
+    ["RUN_WORKERS_IN_API", "maybe"],
+    ["WORKER_PORT", "70000"],
+  ])("rejects %s=%s", (key, value) => {
+    expect(issuesOf({ ...VALID, [key]: value })).toMatchObject([{ key }]);
+  });
+
+  it.each([
+    ["true", true],
+    ["false", false],
+  ])("parses RUN_WORKERS_IN_API=%s as a boolean", (raw, expected) => {
+    const result = parseEnv({ ...VALID, RUN_WORKERS_IN_API: raw });
+
+    expect(result.isRight() && result.value.RUN_WORKERS_IN_API).toBe(expected);
   });
 
   it.each(["staging:", "test:3:0f9c1d2e:"])(
