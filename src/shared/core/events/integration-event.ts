@@ -31,12 +31,12 @@ export interface IntegrationEventEnvelope<TPayload = unknown> {
   readonly correlationId: string;
   /** UUIDv7 (ADR-0014); idempotency key of consumers (ADR-0008). */
   readonly eventId: string;
-  /** `<context>.<aggregate>.<action>.v<N>`, also the topic name. */
+  /** `<context>.<aggregate>.<action>.v<N>`. */
   readonly eventName: string;
   /** ISO 8601 in UTC (`Z`). */
   readonly occurredAt: string;
   readonly payload: TPayload;
-  /** Compatible revision inside the `.vN` topic: integer `>= 1` (ADR-0023). */
+  /** Compatible revision inside the `.vN` event name: integer `>= 1` (ADR-0023). */
   readonly schemaVersion: number;
   /** Active organization; `null` in global `iam` events. */
   readonly tenantId: string | null;

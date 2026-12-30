@@ -177,7 +177,7 @@ describe("PrismaUnitOfWork (int)", () => {
   });
 
   describe("Outbox", () => {
-    it("writes the full envelope validated by the contract as a PENDING row", async () => {
+    it("writes the full envelope validated by the contract", async () => {
       const aggregateId = UniqueEntityID.create().toString();
       const correlationId = `corr-${UniqueEntityID.create().toString()}`;
 
@@ -198,9 +198,8 @@ describe("PrismaUnitOfWork (int)", () => {
       expect(rest).toEqual([]);
       expect(row?.id).toMatch(UUID_V7);
       expect(row).toMatchObject({
+        eventName: "testing.probe.created.v1",
         eventVersion: 2,
-        status: "PENDING",
-        topic: "testing.probe.created.v1",
       });
       expect(probeCreated.parse(row?.payload).isRight()).toBe(true);
       expect(row?.payload).toEqual({
@@ -215,13 +214,6 @@ describe("PrismaUnitOfWork (int)", () => {
         schemaVersion: 2,
         tenantId: orgA,
         traceparent: null,
-      });
-      expect(row?.headers).toEqual({
-        "correlation-id": correlationId,
-        "event-id": row?.id,
-        "event-name": "testing.probe.created.v1",
-        "schema-version": "2",
-        "tenant-id": orgA,
       });
     });
 
@@ -242,7 +234,7 @@ describe("PrismaUnitOfWork (int)", () => {
         propagation.disable();
       });
 
-      it("fills traceparent in the envelope and the headers", async () => {
+      it("fills traceparent in the envelope", async () => {
         const aggregateId = UniqueEntityID.create().toString();
 
         await inContext(() =>
@@ -258,7 +250,6 @@ describe("PrismaUnitOfWork (int)", () => {
 
         const [row] = await outboxOf(aggregateId);
         expect(row?.payload).toMatchObject({ traceparent: TRACEPARENT });
-        expect(row?.headers).toMatchObject({ traceparent: TRACEPARENT });
       });
     });
   });

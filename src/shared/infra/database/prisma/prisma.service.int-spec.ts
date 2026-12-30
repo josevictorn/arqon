@@ -10,7 +10,6 @@ import { PrismaService } from "./prisma.service";
 
 const UUID_V7 =
   /^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/u;
-const TRACEPARENT = "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01";
 
 describe("PrismaService (int)", () => {
   let moduleRef: TestingModule;
@@ -52,12 +51,11 @@ describe("PrismaService (int)", () => {
     await prisma.client.outboxEvent.create({
       data: {
         aggregateId: envelope.aggregateId,
+        eventName: envelope.eventName,
         eventVersion: envelope.schemaVersion,
-        headers: { eventId, eventVersion: "1", traceparent: TRACEPARENT },
         id: eventId,
         occurredAt,
         payload,
-        topic: envelope.eventName,
       },
     });
 
@@ -68,14 +66,10 @@ describe("PrismaService (int)", () => {
     expect(stored.id).toMatch(UUID_V7);
     expect(stored).toMatchObject({
       aggregateId: envelope.aggregateId,
-      attempts: 0,
-      lastError: null,
+      eventName: "billing.invoice.paid.v1",
+      eventVersion: envelope.schemaVersion,
       occurredAt,
       payload: envelope,
-      publishedAt: null,
-      status: "PENDING",
-      topic: "billing.invoice.paid.v1",
     });
-    expect(stored.nextAttemptAt).toBeInstanceOf(Date);
   });
 });

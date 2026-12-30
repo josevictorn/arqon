@@ -56,25 +56,14 @@ export const buildOutboxEvent = <
   }
 
   const data = envelope.value;
-  // Kafka header names of ADR-0019; null values are left out.
-  const headers: Record<string, string> = {
-    "correlation-id": data.correlationId,
-    "event-id": data.eventId,
-    "event-name": data.eventName,
-    "schema-version": String(data.schemaVersion),
-    ...(data.tenantId === null ? {} : { "tenant-id": data.tenantId }),
-    ...(data.traceparent === null ? {} : { traceparent: data.traceparent }),
-  };
-
   return {
     aggregateId: data.aggregateId,
+    eventName: data.eventName,
     eventVersion: data.schemaVersion,
-    headers,
     id: data.eventId,
     occurredAt: new Date(data.occurredAt),
     // The envelope is JSON-only by contract (ADR-0020); the round trip only
     // turns the validated value into Prisma's JSON input type.
     payload: JSON.parse(JSON.stringify(data)) as Prisma.InputJsonObject,
-    topic: contract.topic,
   };
 };

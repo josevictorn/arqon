@@ -61,12 +61,11 @@ export const describeIsolationProbe = (label: string): void => {
       await prisma.client.outboxEvent.create({
         data: {
           aggregateId: SHARED_ID,
+          eventName: "testing.isolation.probed.v1",
           eventVersion: 1,
-          headers: {},
           id: SHARED_ID,
           occurredAt: new Date(),
           payload: { label },
-          topic: "testing.isolation.probed.v1",
         },
       });
       await mongo
