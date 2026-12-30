@@ -1,7 +1,5 @@
 > Extraído do blueprint original. Decisões que alteram este conteúdo vivem em [docs/decisions](../decisions/README.md) — **um ADR aceito prevalece sobre este texto**.
 
-> ⚠️ **Mensageria substituída pelo [ADR-0039](../decisions/0039-entrega-de-integration-events-por-fila-no-postgres.md) (2026-12-29):** os Integration Events são entregues por uma fila no PostgreSQL (`event_deliveries`), sem Kafka, Schema Registry, consumer groups nem `.dlq`; os projectors releem o estado (`StateProjector` / `AppendProjector`). Onde este texto falar de Kafka, relay ou deduplicação de consumidores, vale o ADR. A reescrita deste doc é a T4.07b.
-
 # 11. Estratégia de Testes (Vitest)
 
 A suíte de testes é dividida em **3 níveis**, todos executados com **Vitest** e compilação via **SWC**:
@@ -9,8 +7,8 @@ A suíte de testes é dividida em **3 níveis**, todos executados com **Vitest**
 | Nível | Alvo | Dependências | Banco / Infra | Velocidade |
 | :--- | :--- | :--- | :--- | :--- |
 | **1. Unitários (`*.spec.ts`)** | Entities, Value Objects, Domain Services, Commands, Queries, Subscribers | `InMemoryWriteRepositories`, `InMemoryReadRepositories`, `FakeGateways` | Zero I/O (100% em memória) | ~2ms por teste |
-| **2. Integração (`*.int-spec.ts`)** | Repositórios Prisma (Write), Repositórios/Projectors MongoDB (Read), `PrismaUnitOfWork`, `OutboxRelay` | Instâncias reais do Prisma, MongoDB e Redis | PostgreSQL (**Schema Isolado**) + MongoDB (**DB Isolado** `test_uuid`) | ~50ms por teste |
-| **3. End-to-End (`*.e2e-spec.ts`)** | Controllers Fastify, Fluxo CQRS Completo (Command Postgres → Outbox/Kafka → Projector → Query MongoDB) | App NestJS completo + `supertest` | PostgreSQL + MongoDB + Redis isolados por arquivo | ~150ms por teste |
+| **2. Integração (`*.int-spec.ts`)** | Repositórios Prisma (Write), Repositórios/Projectors MongoDB (Read), `PrismaUnitOfWork`, fila de entregas | Instâncias reais do Prisma, MongoDB e Redis | PostgreSQL (**Schema Isolado**) + MongoDB (**DB Isolado** `test_uuid`) | ~50ms por teste |
+| **3. End-to-End (`*.e2e-spec.ts`)** | Controllers Fastify, Fluxo CQRS Completo (Command Postgres → Outbox + entregas → Projector → Query MongoDB) | App NestJS completo + `supertest` | PostgreSQL + MongoDB + Redis isolados por arquivo | ~150ms por teste |
 
 
 ## Execução e convenções (T1.03)
@@ -22,5 +20,6 @@ A suíte de testes é dividida em **3 níveis**, todos executados com **Vitest**
 - **MongoDB no `int` (T3.06):** o `test/setup-int.ts` também chama `test/support/mongo.ts`, que troca o database do `MONGODB_URI` por `test_<worker>_<uuid>` (o MongoDB cria o database na primeira escrita) e o remove com `dropDatabase` no `afterAll`. Os índices das views são criados pelo próprio boot do `MongoReadModule` (`ViewIndexSynchronizer`). Para inspecionar o banco por fora do código testado, use `withMongoClient(...)` com `getTestMongoDatabase().name`.
 - Comandos: `pnpm test` (todos), `test:unit`, `test:int`, `test:e2e`, `test:cov` (cobertura v8 dos unit). `pnpm verify` inclui `test:unit`.
 - **e2e (T3.11):** `createTestApp({ imports?, overrides?, configure?, configureApp?, logDestination? })` (`test/support/create-test-app.ts`) sobe o `AppModule` real com o mesmo setup HTTP do `main.ts` e devolve `{ app, inject, close }`. O `AppModule` é importado dentro da função, depois de o setup apontar as envs para os bancos do arquivo. `test/isolation-{a,b}.e2e-spec.ts` provam o isolamento: os dois inserem a mesma linha, documento e chave em paralelo, e cada um vê só o seu.
+- **Eventos nos testes ([ADR-0039](../decisions/0039-entrega-de-integration-events-por-fila-no-postgres.md); a implementar na T4.11b):** `drainEventDeliveries(app)` (`test/support/`) processa a fila no próprio processo até não haver entrega devida. Depois dele, confira a view ou o efeito direto: nada de `sleep` nem de polling. `skipBackoff` antecipa as novas tentativas, para testar retry sem esperar.
 - **Fakes e testes de contrato (T3.11):** `test/fakes/` traz `FakeUnitOfWork` (semântica do [ADR-0030](../decisions/0030-contrato-do-unit-of-work.md): `Right` faz o commit em `publishedEvents`, `Left`/exceção restaura os repositórios in-memory registrados, dispatch real de Domain Events com o mesmo laço e limite, aninhamento *rollback-only*), `FakeCacheGateway`, `FakeDistributedLock` (TTL pelo `ManualClock`) e `FakeRequestContext`. Cada fake roda a mesma suíte de `test/contracts/` que o adapter real (`PrismaUnitOfWork`, `RedisCacheAdapter`, `RedisDistributedLock`) roda no `int`: um fake sem contrato diverge do real em silêncio.
 - **Repositórios in-memory e factories (T3.11):** `InMemoryRepository` / `TenantScopedInMemoryRepository` (`test/support/in-memory-repository.ts`; busca de dado de tenant exige `organizationId`, como o `where` explícito do [ADR-0017](../decisions/0017-isolamento-multi-tenant-rls.md)). O rollback restaura quais entidades existem, não mutações feitas no objeto guardado. Factories seguem `makeX(overrides?)` com `@faker-js/faker`; os 3 setups fazem `faker.seed` pelo nome completo do teste, então o mesmo teste gera os mesmos dados (ids via `fakeUuidV7()`).

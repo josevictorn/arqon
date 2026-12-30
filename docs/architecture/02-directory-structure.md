@@ -1,14 +1,12 @@
 > Extraído do blueprint original. Decisões que alteram este conteúdo vivem em [docs/decisions](../decisions/README.md) — **um ADR aceito prevalece sobre este texto**.
 
-> ⚠️ **Mensageria substituída pelo [ADR-0039](../decisions/0039-entrega-de-integration-events-por-fila-no-postgres.md) (2026-12-29):** os Integration Events são entregues por uma fila no PostgreSQL (`event_deliveries`), sem Kafka, Schema Registry, consumer groups nem `.dlq`; os projectors releem o estado (`StateProjector` / `AppendProjector`). Onde este texto falar de Kafka, relay ou deduplicação de consumidores, vale o ADR. A reescrita deste doc é a T4.07b.
-
 # 3. Estrutura de Diretórios Completa
 
 ```text
 saas-boilerplate/
-├── docker/                                      # Configurações de containers auxiliares (OTel, Kafka, etc.)
+├── docker/                                      # Configurações de containers auxiliares (Postgres, Mongo, Grafana, etc.)
 ├── prisma/
-│   ├── schema.prisma                            # Schema do banco (Modelos + Tabela OutboxEvent)
+│   ├── schema.prisma                            # Schema do banco (Modelos + OutboxEvent + EventDelivery)
 │   ├── migrations/
 │   └── seed.ts
 ├── src/
@@ -37,7 +35,7 @@ saas-boilerplate/
 │   │   │   │   └── billing.facade.contract.ts
 │   │   │   └── events/                          # Schemas & Tipagens de Integration Events (v1, v2) — único lugar com Zod de eventos (ADR-0024)
 │   │   │       ├── integration-event-envelope.schema.ts  # Schema Zod do envelope (equivalente ao tipo em core/events)
-│   │   │       ├── define-integration-event-contract.ts  # Helper defineIntegrationEventContract (ADR-0020)
+│   │   │       ├── define-integration-event-contract.ts  # Helper defineIntegrationEventContract (ADR-0039)
 │   │   │       ├── tenancy/
 │   │   │       │   └── member-invited.v1.event.ts
 │   │   │       └── billing/
@@ -48,8 +46,8 @@ saas-boilerplate/
 │   │   │   │   ├── cache.gateway.ts
 │   │   │   │   ├── cryptography.gateway.ts
 │   │   │   │   ├── storage.gateway.ts
-│   │   │   │   ├── mail.gateway.ts
-│   │   │   │   └── event-bus.gateway.ts
+│   │   │   │   └── mail.gateway.ts
+│   │   │   ├── messaging/                       # @IntegrationEventConsumer, @OnIntegrationEvent, porta IntegrationEventSubscriptions (T4.10a)
 │   │   │   ├── pagination/
 │   │   │   │   └── pagination-params.ts
 │   │   │   └── unit-of-work.ts                  # Contrato para transações atômicas + persistência do Outbox
@@ -57,7 +55,7 @@ saas-boilerplate/
 │   │   └── infra/                               # Implementações técnicas compartilhadas
 │   │       ├── config/                          # Validação de variáveis de ambiente com Zod
 │   │       ├── database/
-│   │       │   ├── prisma/                      # Write DB: PrismaService, PrismaUnitOfWork, OutboxRepository
+│   │       │   ├── prisma/                      # Write DB: PrismaService, PrismaUnitOfWork (Outbox + fan-out das entregas)
 │   │       │   └── mongodb/                     # Read DB (CQRS): MongoReadService, Índices de Views
 │   │       ├── cache/                           # RedisService, RedisCacheAdapter, RedisDistributedLock
 │   │       ├── cryptography/                    # Argon2Hasher, JwtEncrypter
@@ -65,7 +63,11 @@ saas-boilerplate/
 │   │       ├── i18n/                            # Configuração nestjs-i18n + dicionários (locales/en, locales/pt-BR)
 │   │       ├── observability/                   # OpenTelemetry setup, Pino Logger, CorrelationIdInterceptor
 │   │       ├── resilience/                      # Decorators e Policies (CircuitBreaker, Retry, Timeout, RateLimit)
-│   │       ├── messaging/                       # Kafka (producer/consumer), SchemaRegistry, OutboxRelayWorker, runtime de consumo + DLQ, BaseProjector (ADR-0038)
+│   │       ├── messaging/                       # Fila de Integration Events no PostgreSQL (ADR-0039; T4.10a–T4.13)
+│   │       │   ├── delivery/                    # EventDeliveryQueue (claim, lease, backoff), executor, worker e listener (LISTEN)
+│   │       │   ├── consumers/                   # Descoberta dos consumidores no boot e registro de assinaturas
+│   │       │   ├── projection/                  # StateProjector e AppendProjector
+│   │       │   └── workers.module.ts            # O que roda no processo de worker
 │   │       └── http/                            # Fastify adapters, GlobalDomainExceptionFilter, Scalar setup
 │   │
 │   ├── integrations/                            # Gateways Externos + Anti-Corruption Layer (ACL)
@@ -93,13 +95,14 @@ saas-boilerplate/
 │   │   └── audit/                               # 5. Audit Logs & Security Trail
 │   │
 │   ├── app.module.ts
-│   └── main.ts                                  # Bootstrap com FastifyAdapter, Scalar, Helmet, CORS
+│   ├── main.ts                                  # Bootstrap com FastifyAdapter, Scalar, Helmet, CORS
+│   └── main.worker.ts                           # Processo de worker: entregas de eventos, probes e /metrics
 │
 ├── test/                                        # Utilitários globais de teste
 │   ├── setup-unit.ts
 │   ├── setup-e2e.ts                             # Cria schema isolado no Postgres, DB isolado no Mongo e limpa Redis
 │   ├── factories/                               # Builders de entidades e Read Models para testes
-│   └── fakes/                                   # Fake Gateways (FakePaymentGateway, FakeStorage, FakeEventBus)
+│   └── fakes/                                   # Fake Gateways (FakePaymentGateway, FakeStorage) e FakeUnitOfWork
 ├── biome.json                                   # Configuração Biome + Ultracite
 ├── lefthook.yml                                 # Git hooks (lint, typecheck, testes afetados)
 ├── docker-compose.yml                           # Ambiente completo de desenvolvimento

@@ -1,57 +1,65 @@
 > Extraído do blueprint original. Decisões que alteram este conteúdo vivem em [docs/decisions](../decisions/README.md) — **um ADR aceito prevalece sobre este texto**.
 
-> ⚠️ **Mensageria substituída pelo [ADR-0039](../decisions/0039-entrega-de-integration-events-por-fila-no-postgres.md) (2026-12-29):** os Integration Events são entregues por uma fila no PostgreSQL (`event_deliveries`), sem Kafka, Schema Registry, consumer groups nem `.dlq`; os projectors releem o estado (`StateProjector` / `AppendProjector`). Onde este texto falar de Kafka, relay ou deduplicação de consumidores, vale o ADR. A reescrita deste doc é a T4.07b.
-
 # 5. CQRS Poliglota Real & Comunicação Orientada a Eventos
 
 Para garantir **alta escalabilidade real** e **retirar 100% da carga de leitura do banco de dados transacional**, este boilerplate não utiliza um "CQRS apenas de pastas" batendo no mesmo banco: ele implementa **CQRS Poliglota com separação física de bancos de dados**.
 
+Os Integration Events vão da escrita aos consumidores por uma **fila de entregas no próprio PostgreSQL** ([ADR-0039](../decisions/0039-entrega-de-integration-events-por-fila-no-postgres.md)), sem broker.
+
+> **Estado da implementação:** o Outbox e o `pg_notify` já existem. A fila, o worker e as bases de projector entram nas tasks T4.09–T4.14 do [ROADMAP](../roadmap/ROADMAP.md). Os trechos que dependem delas estão marcados com "a implementar na T4.xx".
+
 ## 5.1. Divisão de Responsabilidades: PostgreSQL (Write) vs. MongoDB (Read)
 
-| Aspecto | **Command Side (`PostgreSQL 16 + Prisma`)** | **Query Side (`MongoDB 7 + Driver Nativo`)** |
+| Aspecto | **Command Side (`PostgreSQL 17 + Prisma`)** | **Query Side (`MongoDB 8 + Driver Nativo`)** |
 | :--- | :--- | :--- |
 | **Objetivo Principal** | Garantir integridade transacional (ACID), invariantes de domínio e consistência forte. | Entregar leituras (`GET`) em `~1-3ms` com zero `JOIN`, suportando filtros ricos, ordenação dinâmica e agregações. |
-| **Modelagem de Dados** | **3ª Forma Normal (3NF)**: Tabelas relacionais (`organizations`, `subscriptions`, `plans`, `invoices`, `outbox_events`). | **Query-First / Documentos Desnormalizados**: Collections como `billing_overview_views` e `organization_members_views` já no formato JSON exato da UI. |
-| **Fluxo de Código** | `Controller` → `Command` → `AggregateRoot` → `PrismaRepository` + `UnitOfWork` (Salva entidade + `OutboxEvent`). | `Controller` → `Query` → `MongoReadRepository` (Busca direta por `_id` ou índice composto, sem instanciar Entidades). |
-| **Atualização de Dados** | Síncrona dentro da transação ACID do PostgreSQL. | Assíncrona (milissegundos depois) via **Projectors** que escutam o **Apache Kafka** e executam `$set`, `$inc`, `$push`. |
+| **Modelagem de Dados** | **3ª Forma Normal (3NF)**: Tabelas relacionais (`organizations`, `subscriptions`, `plans`, `invoices`), mais as de infraestrutura `outbox_events` e `event_deliveries`. | **Query-First / Documentos Desnormalizados**: Collections como `billing_overview_views` e `organization_members_views` já no formato JSON exato da UI. |
+| **Fluxo de Código** | `Controller` → `Command` → `AggregateRoot` → `PrismaRepository` + `UnitOfWork` (salva entidade + `OutboxEvent` + entregas). | `Controller` → `Query` → `MongoReadRepository` (Busca direta por `_id` ou índice composto, sem instanciar Entidades). |
+| **Atualização de Dados** | Síncrona dentro da transação ACID do PostgreSQL. | Assíncrona, logo depois do commit, via **Projectors** que recebem a entrega, releem o estado no PostgreSQL e substituem o documento. |
 
-## 5.2. Fluxo Completo: Command (Postgres) → Outbox/Kafka → Projector → Query (MongoDB)
+## 5.2. Fluxo Completo: Command → Outbox + Entregas → Worker → Projector → Query
 
 ```mermaid
 sequenceDiagram
     autonumber
     participant UI as Cliente (Frontend)
     participant Cmd as Command UseCase
-    participant PG as PostgreSQL (Write DB)
-    participant Relay as OutboxRelayWorker
-    participant Kafka as Apache Kafka
-    participant Proj as Mongo Projector
+    participant PG as PostgreSQL (Write DB + fila)
+    participant Wrk as Worker de entregas
+    participant Proj as BillingOverviewProjector
     participant Mongo as MongoDB (Read DB)
     participant Qry as Query UseCase
 
-    Note over UI,PG: 1. WRITE SIDE — Consistência Transacional Forte (ACID)
-    UI->>Cmd: POST /subscriptions (ou Webhook de Fatura Paga)
-    Cmd->>PG: BEGIN TRANSACTION (PrismaUnitOfWork)
-    Cmd->>PG: Salva Subscription/Invoice normalizada
-    Cmd->>PG: INSERT INTO outbox_events (billing.invoice.paid.v1)
+    Note over UI,PG: 1. WRITE SIDE — tudo numa transação (uow.execute)
+    UI->>Cmd: Webhook de fatura paga
+    Cmd->>PG: BEGIN
+    Cmd->>PG: Salva Invoice / Subscription
+    Cmd->>PG: INSERT outbox_events (billing.invoice.paid.v1)
+    Cmd->>PG: INSERT event_deliveries (uma por consumidor)
+    Cmd->>PG: pg_notify('outbox_new_event')
     Cmd->>PG: COMMIT
-    Cmd-->>UI: 201 Created / 200 OK
+    Cmd-->>UI: 200 OK
 
-    Note over PG,Mongo: 2. PROJECTION PIPELINE — Desnormalização Assíncrona
-    Relay->>PG: Lê eventos PENDING (FOR UPDATE SKIP LOCKED)
-    Relay->>Kafka: Publica evento validado no Schema Registry
-    Kafka->>Proj: Entrega evento ao BillingOverviewProjector
-    Proj->>Mongo: Verifica idempotência + updateOne ($set, $inc, $push + $slice)
-    Mongo-->>Proj: View atualizada em O(1)
+    Note over PG,Mongo: 2. ENTREGA — uma transação por entrega
+    PG-->>Wrk: NOTIFY (ou ronda periódica)
+    Wrk->>PG: Claim com lease (FOR UPDATE SKIP LOCKED)
+    Wrk->>PG: BEGIN
+    Wrk->>Proj: handler(event, delivery)
+    Proj->>PG: Relê o estado da chave
+    Proj->>Mongo: replaceOne(_id = orderingKey, upsert)
+    Wrk->>PG: DELETE da entrega (guardado por attempts)
+    Wrk->>PG: COMMIT
 
-    Note over UI,Qry: 3. READ SIDE — Leitura O(1) sem tocar no PostgreSQL
+    Note over UI,Qry: 3. READ SIDE — sem tocar no PostgreSQL
     UI->>Qry: GET /organizations/:id/billing-overview
-    Qry->>Mongo: db.billing_overview_views.findOne({ _id: orgId })
-    Mongo-->>Qry: Retorna Documento JSON pré-computado (~1ms)
-    Qry-->>UI: 200 OK (ReadModel pronto)
+    Qry->>Mongo: findOne(_id = orgId)
+    Mongo-->>Qry: Documento pronto
+    Qry-->>UI: 200 OK
 ```
 
-## 5.3. Exemplo Prático de Projector + Read Model no MongoDB
+O ciclo de vida da entrega (ordem, falhas, retry) está no [§5.7](#57-fila-de-entregas-event_deliveries).
+
+## 5.3. Projectors e Read Models no MongoDB
 
 Em vez de executar `JOIN` entre 4 tabelas no PostgreSQL a cada abertura de dashboard, o documento na collection `billing_overview_views` do MongoDB já armazena a visão consolidada:
 
@@ -79,54 +87,72 @@ export interface BillingOverviewReadModel {
     status: 'PAID' | 'OPEN' | 'FAILED'
     paidAt: Date | null
   }>
-  version: number
   updatedAt: Date
 }
 ```
 
-Os **Projectors** reagem aos eventos do Kafka de **qualquer módulo** e aplicam mutações atômicas cirúrgicas no documento do MongoDB. Eles ficam em `infra/persistence/mongodb/projectors/` do módulo, estendem `BaseProjector` e assinam os tópicos por decorator ([ADR-0038](../decisions/0038-posicao-de-projectors-e-subscribers-e-assinatura-de-topicos.md)). O helper `project` acrescenta a idempotência e a guarda de versão por agregado ([ADR-0008](../decisions/0008-idempotencia-de-consumers.md), [ADR-0036](../decisions/0036-ordem-por-agregado-no-relay-e-nos-projectors.md)); nunca chame `updateOne` direto na collection. A API exata do `BaseProjector` é definida na T4.05a:
+O projector fica em `infra/persistence/mongodb/projectors/` do módulo dono da view, declara os eventos que consome por decorator ([ADR-0038](../decisions/0038-posicao-de-projectors-e-subscribers-e-assinatura-de-topicos.md)) e estende uma de duas bases de `src/shared/infra/messaging/projection/` ([ADR-0039, item 7](../decisions/0039-entrega-de-integration-events-por-fila-no-postgres.md#decisão)):
+
+| Base | Use para | Escrita no MongoDB | Por que é idempotente |
+| :--- | :--- | :--- | :--- |
+| `StateProjector` | View que mostra o **estado atual** | `replaceOne` com upsert, ou `deleteOne` se o registro sumiu | Relê o estado: repetir ou trocar a ordem dos eventos termina no mesmo documento |
+| `AppendProjector` | **Log** (uma linha por evento) | `updateOne({ _id: eventId }, { $setOnInsert }, { upsert: true })` | O `_id` é o `eventId`: a segunda gravação não altera nada |
+
+O evento só avisa **que** algo mudou. Nunca aplique `$inc` ou `$set` parcial derivado do payload: uma entrega repetida contaria duas vezes.
+
+### `StateProjector` (a implementar na T4.13; decorators na T4.10a)
 
 ```typescript
 // src/modules/billing/infra/persistence/mongodb/projectors/billing-overview.projector.ts
 @Injectable()
-@IntegrationEventConsumer({ name: 'billing-overview-projector' }) // grupo <APP_SLUG>.billing-overview-projector (ADR-0037)
-export class BillingOverviewProjector extends BaseProjector {
-  // Quando um novo membro aceita convite no módulo Tenancy (Cross-Module Projection!)
-  @OnIntegrationEvent(memberAcceptedV1)
-  onMemberAccepted(event: MemberAcceptedV1): Promise<ConsumerOutcome> {
-    return this.project<BillingOverviewView>('billing_overview_views', {
-      id: event.payload.organizationId,
-      event, // eventId + aggregateId/aggregateVersion para a guarda
-      update: { $inc: { 'usage.currentMembers': 1 } },
-    })
+@IntegrationEventConsumer({ name: 'billing.overview-projector' }) // nome persistido
+export class BillingOverviewProjector extends StateProjector<BillingOverviewView> {
+  protected readonly view = 'billing_overview_views'
+
+  // O agregado do evento é a fatura, mas o documento é da organização: a chave precisa ser explícita.
+  @OnIntegrationEvent(invoicePaidV1, { orderingKey: (event) => event.payload.organizationId })
+  onInvoicePaid(_event: InvoicePaidV1, delivery: DeliveryInfo) {
+    return this.refresh(delivery) // relê e substitui o documento de delivery.orderingKey
   }
 
-  // Quando uma fatura é paga no módulo Billing
-  @OnIntegrationEvent(invoicePaidV1)
-  onInvoicePaid(event: InvoicePaidV1): Promise<ConsumerOutcome> {
-    return this.project<BillingOverviewView>('billing_overview_views', {
-      id: event.payload.organizationId,
-      event,
-      update: {
-        $set: { subscriptionStatus: 'ACTIVE' },
-        $push: {
-          recentInvoices: {
-            $each: [toInvoiceSummary(event.payload)],
-            $position: 0,
-            $slice: 5, // Mantém automaticamente apenas as 5 últimas faturas embutidas no documento!
-          },
-        },
-      },
-    })
+  // Evento de outro módulo, mesma view, mesma chave.
+  @OnIntegrationEvent(memberAcceptedV1, { orderingKey: (event) => event.payload.organizationId })
+  onMemberAccepted(_event: MemberAcceptedV1, delivery: DeliveryInfo) {
+    return this.refresh(delivery)
+  }
+
+  // null = o registro não existe mais, e a base apaga o documento.
+  protected async loadState(organizationId: string): Promise<BillingOverviewView | null> {
+    // Tabelas do próprio módulo pelo PrismaService.client; dado de outro módulo, só por Facade.
+  }
+}
+```
+
+- **`orderingKey` = chave do documento.** Todos os handlers que alimentam uma view usam a mesma chave; é ela que impede duas gravações concorrentes no mesmo documento. Se uma view precisar mesmo de chaves diferentes, a spec do módulo justifica a exceção e define uma guarda de versão.
+- **Uma view, um projector:** o `replaceOne` substitui o documento inteiro.
+- A escrita no MongoDB acontece durante a transação da entrega, mas não faz parte dela. Se o commit falhar depois do `replaceOne`, a entrega volta e o documento é relido e regravado.
+
+### `AppendProjector` (a implementar na T4.13)
+
+```typescript
+// src/modules/audit/infra/persistence/mongodb/projectors/personal-security-audit-log.projector.ts
+@Injectable()
+@IntegrationEventConsumer({ name: 'audit.personal-security-audit-log-projector' })
+export class PersonalSecurityAuditLogProjector extends AppendProjector<SecurityAuditLogEntry> {
+  @OnIntegrationEvent(passwordChangedV1)
+  onPasswordChanged(event: PasswordChangedV1) {
+    return this.append(event, toSecurityLogEntry(event)) // _id = event.eventId
   }
 }
 ```
 
 ## 5.4. Tratamento de Consistência Eventual (`Read-Your-Own-Writes`)
-Como a sincronização `PostgreSQL → Outbox → Kafka → MongoDB` leva tipicamente entre `30ms` e `150ms`, aplicamos 3 padrões para que o usuário nunca perceba atraso na interface:
+
+A view é atualizada depois do commit: normalmente em milissegundos, porque o `NOTIFY` acorda o worker, e no pior caso na próxima ronda. Três padrões evitam que o usuário perceba o atraso:
+
 1. **Retorno Enriquecido no Command**: Quando o usuário cria um recurso (`POST`), o próprio Command retorna o `id` e o resumo imediato para a UI atualizar seu estado local (*Optimistic UI*).
-2. **Idempotência e ordem por agregado** ([ADR-0036](../decisions/0036-ordem-por-agregado-no-relay-e-nos-projectors.md)): o relay publica no máximo um evento por agregado de cada vez, então o Kafka recebe os eventos de cada agregado em ordem. O `BaseProjector` aplica um evento só se o `eventId` não estiver em `_processedEventIds` **e** o `aggregateVersion` for `>=` à versão guardada daquele agregado em `_aggregateVersions.<aggregateId>` (a igualdade aceita vários eventos da mesma transação). Remoção de view é tombstone (`_deleted: true`), nunca `deleteOne`, e queries ignoram tombstones e campos que começam com `_`.
-3. **Rebuild de Views (Replayability)**: Como o PostgreSQL é a fonte da verdade e o Kafka retém os eventos, qualquer View do MongoDB pode ser recriada do zero ou ter novos campos adicionados a qualquer momento sem perda de dados.
+2. **Convergência**: o `StateProjector` sempre grava o estado mais recente que leu, então uma view atrasada se corrige na entrega seguinte.
+3. **Reconstrução de views**: o PostgreSQL é a fonte da verdade. Uma view de estado pode ser recriada relendo as chaves pelo `StateProjector` (T11.01). Não há replay de eventos antigos: o Outbox guarda só `OUTBOX_RETENTION_DAYS`, e um consumidor novo recebe apenas os eventos gravados depois que ele entra no ar.
 
 ---
 
@@ -160,7 +186,7 @@ Utilizamos dois níveis de eventos com responsabilidades distintas:
 | Tipo de Evento | Escopo | Transporte | Quando usar? |
 | :--- | :--- | :--- | :--- |
 | **1. Domain Event** | **Intra-módulo** (Dentro do mesmo Bounded Context) | Em memória: o agregado guarda os eventos e o `UnitOfWork` os entrega via `DomainEventDispatcher` (instância, sem estado global — ver [ADR-0025](../decisions/0025-dispatcher-de-domain-events-por-instancia.md)) dentro da mesma transação do PostgreSQL. | Quando uma alteração em um Agregado precisa acionar uma regra imediata no **mesmo módulo** na mesma transação ACID. |
-| **2. Integration Event** | **Inter-módulos**, **Projectors MongoDB** e **Sistemas Externos** | **Tabela Outbox (PostgreSQL)** → **Outbox Relay Worker** → **Apache Kafka** (com Schema Registry). | Para alimentar os **Projectors do MongoDB (CQRS Read Side)** e acionar outros módulos (`notifications`, `audit`, `billing`) de forma desacoplada e resiliente. |
+| **2. Integration Event** | **Inter-módulos** e **Projectors MongoDB** | **Outbox** + **`event_deliveries`** (PostgreSQL) → **worker de entregas**. | Para alimentar os **Projectors do MongoDB (CQRS Read Side)** e acionar outros módulos (`notifications`, `audit`, `billing`) de forma desacoplada e resiliente. |
 
 ### Contrato do `UnitOfWork` ([ADR-0030](../decisions/0030-contrato-do-unit-of-work.md))
 
@@ -187,7 +213,7 @@ return this.uow.execute(async () => {
 });
 ```
 
-Ordem fixa dentro da transação: `set_config` do tenant (ou `SYSTEM_BYPASS` para ator `SYSTEM`) → `work` → laço de dispatch dos Domain Events dos agregados rastreados (até 10 rodadas) → `INSERT` em `outbox_events` → um `pg_notify('outbox_new_event', '')` → `COMMIT`.
+Ordem fixa dentro da transação: `set_config` do tenant (ou `SYSTEM_BYPASS` para ator `SYSTEM`) → `work` → laço de dispatch dos Domain Events dos agregados rastreados (até 10 rodadas) → `INSERT` em `outbox_events` → uma linha em `event_deliveries` por consumidor → um `pg_notify('outbox_new_event', '')` → `COMMIT`. Hoje o código vai até o Outbox e o `pg_notify`; o fan-out entra na T4.10b, que também deixa de notificar quando não há entrega.
 
 | Situação | Resultado |
 | :--- | :--- |
@@ -197,49 +223,104 @@ Ordem fixa dentro da transação: `set_config` do tenant (ou `SYSTEM_BYPASS` par
 | Outra exceção (inclusive handler que falha ou payload fora do contrato) | rollback, relança |
 | `execute` aninhado | junta-se à transação externa; `Left`/exceção interna marca *rollback-only*, e o externo que devolve `Right` recebe `UnitOfWorkRollbackOnlyError` |
 
-### Fluxo de Resiliência do Transactional Outbox + Kafka + DLQ
+## 5.7. Fila de Entregas (`event_deliveries`)
+
+> Schema na T4.09, fan-out na T4.10b, fila e worker na T4.11a–c, observabilidade e operação na T4.12a/b.
+
+### Fan-out na escrita ([ADR-0039, item 3](../decisions/0039-entrega-de-integration-events-por-fila-no-postgres.md#decisão))
+
+O `outbox_events` é o **registro** dos eventos: guarda o envelope do [ADR-0019](../decisions/0019-envelope-integration-event.md) por `OUTBOX_RETENTION_DAYS` (padrão 7). O `event_deliveries` é a **fila**: uma linha por par (evento, consumidor), única por `(event_id, consumer)`.
+
+No fechamento da transação, o `PrismaUnitOfWork` pergunta ao registro `IntegrationEventSubscriptions` quem consome cada evento e grava as entregas. O registro vem dos decorators, descobertos no boot, e é carregado na API (que grava) e no worker (que executa). As duas tabelas são de infraestrutura, sem RLS: o tenant viaja no envelope.
+
+### Ciclo de vida de uma entrega ([ADR-0039, item 5](../decisions/0039-entrega-de-integration-events-por-fila-no-postgres.md#decisão))
 
 ```mermaid
-sequenceDiagram
-    autonumber
-    participant UC as Command UseCase (Tenancy)
-    participant UoW as PrismaUnitOfWork
-    participant DB as PostgreSQL (Tabelas + Outbox)
-    participant Relay as OutboxRelayWorker
-    participant SR as Schema Registry
-    participant Kafka as Apache Kafka
-    participant Cons as Consumer / Projector (MongoDB & Notifications)
-    participant DLQ as Kafka DLQ Topic
-
-    UC->>UoW: uow.execute(save Member + track + addIntegrationEvent)
-    UoW->>DB: BEGIN TRANSACTION + set_config('app.current_tenant_id', …, true)
-    UoW->>DB: INSERT INTO members ...
-    UoW->>DB: INSERT INTO outbox_events (topic, version, payload, status='PENDING') + pg_notify('outbox_new_event')
-    UoW->>DB: COMMIT
-    
-    DB-->>Relay: NOTIFY outbox_new_event (ou Fallback Polling a cada 60s — ver ADR-0007)
-    loop Drena lotes até esvaziar a fila
-        Relay->>DB: SELECT … WHERE status='PENDING' AND next_attempt_at <= NOW() AND sem evento anterior não publicado do mesmo agregado (ADR-0036) FOR UPDATE SKIP LOCKED
-        Relay->>SR: Valida e serializa payload ( ex: tenancy.member.invited.v1 )
-        Relay->>Kafka: Publica mensagem (key=aggregateId) com headers (traceparent, eventId, version)
-        Relay->>DB: UPDATE outbox_events SET status='PUBLISHED', published_at=NOW()
-    end
-
-    Kafka->>Cons: Entrega evento ao grupo <APP_SLUG>.<consumerName> (um grupo por consumidor — ADR-0037)
-    alt Processamento com Sucesso (Idempotência co-localizada — ver ADR-0008)
-        Cons->>DB: Projectors: updateOne atômico com _processedEventIds no Mongo | Subscribers: processed_events na mesma tx do PG
-        Cons->>Kafka: Commit Offset
-    else Falha após N retries em processo (backoff + jitter, partição aguarda) ou mensagem inválida (sem retry)
-        Cons->>DLQ: Mensagem original byte a byte + headers dlq-* em tenancy.member.invited.v1.dlq (stack só no log kafka.event.dlq)
-        Cons->>Kafka: Commit Offset após o ack da DLQ
-    end
+stateDiagram-v2
+    [*] --> PENDING: fan-out no commit do Command
+    PENDING --> PENDING: exceção, Left ou timeout (backoff)
+    PENDING --> [*]: sucesso (linha apagada)
+    PENDING --> FAILED: tentativas esgotadas ou erro não retentável
+    FAILED --> PENDING: pnpm events:redrive
 ```
 
-Regras do consumo ([ADR-0037](../decisions/0037-topologia-de-consumo-kafka-grupo-por-consumidor-retry-e-dlq.md)): um consumer group por projector/subscriber (`<APP_SLUG>.<consumerName>`, começando do início do tópico); retry em processo, sem tópicos `.retry.N`; bytes sem *framing*, schema desconhecido, envelope fora do contrato e `NonRetryableMessageError` vão direto para a DLQ; o `Left` de um use case num subscriber é resultado de negócio (rollback + commit do offset, sem retry); o handler roda como `SYSTEM` com `tenantId` e `correlationId` do envelope.
+1. **Acordar:** o worker escuta `outbox_new_event` com `LISTEN` numa conexão `pg` dedicada (`DATABASE_LISTEN_URL`), porque o Prisma e o PgBouncer em modo *transaction* não suportam `LISTEN`. Uma ronda a cada `EVENT_WORKER_POLL_INTERVAL_MS` (5 s), no boot e na reconexão cobre avisos perdidos.
+2. **Claim com *lease*:** pega uma entrega devida com `FOR UPDATE SKIP LOCKED`, só de consumidores que conhece. O próprio claim soma a tentativa e empurra `next_attempt_at` para depois do timeout. Se o processo morrer, o *lease* vence e a entrega volta a sair.
+3. **Executar:** valida o envelope com o contrato, abre um `RequestContext` `SYSTEM` com `tenantId`, `correlationId` e `traceparent` do envelope, e roda o handler em `uow.execute()`, limitado por `EVENT_HANDLER_TIMEOUT_MS` (30 s).
+4. **Concluir:** antes do commit, `DELETE … WHERE id = :id AND attempts = :attempts RETURNING id`. Zero linhas significa que o *lease* foi perdido para outro worker: rollback.
+5. **Falhar:** rollback, `last_error` e nova tentativa com backoff exponencial e jitter (2 s a 10 min).
 
-### Versionamento de Eventos e Schema Registry
-- Todo tópico segue a convenção: `<bounded-context>.<aggregate>.<action>.v<version>` (ex: `billing.subscription.paid.v1`).
-- Mudanças quebradoras (*breaking changes*) no contrato do evento exigem a criação de uma nova versão (`v2`), mantendo o publicador emitindo `v1` e `v2` durante o período de transição.
-- Mudanças compatíveis (`BACKWARD`) ficam no mesmo tópico e incrementam o campo `schemaVersion` do envelope, que recomeça em `1` a cada novo `.vN` (ver [ADR-0023](../decisions/0023-semantica-de-schema-version.md)).
-- Todo consumidor e projector implementa **Idempotência** verificando o `eventId` (UUIDv7) antes de aplicar efeitos colaterais.
+| Falha | Destino |
+| :--- | :--- |
+| Exceção, `Left` ou timeout | nova tentativa; `FAILED` ao chegar a `EVENT_DELIVERY_MAX_ATTEMPTS` (10) |
+| Envelope fora do contrato | `FAILED` direto |
+| `NonRetryableEventError` lançado pelo handler | `FAILED` direto |
 
+### Ordem por chave ([ADR-0039, item 4 e 5](../decisions/0039-entrega-de-integration-events-por-fila-no-postgres.md#decisão))
+
+A ordem vale por `(consumer, ordering_key)`: uma entrega só sai se não houver outra `PENDING` mais antiga do mesmo par, inclusive em backoff. Chaves e consumidores diferentes andam em paralelo. A chave padrão é o `aggregateId`; o handler troca com `@OnIntegrationEvent(contract, { orderingKey })`. A função roda na escrita, então precisa ser pura, sem I/O.
+
+Uma entrega `FAILED` **não** segura as próximas da mesma chave. Por isso, um redrive pode executar um evento depois de outros mais novos: o `StateProjector` não é afetado, e um subscriber precisa conferir o estado atual antes de agir.
+
+### `FAILED` e redrive ([ADR-0039, item 9](../decisions/0039-entrega-de-integration-events-por-fila-no-postgres.md#decisão))
+
+Entregas `FAILED` ficam na tabela até alguém agir. Depois de corrigir a causa, `pnpm events:redrive` (T4.12b) devolve a entrega para `PENDING`. A limpeza do Outbox nunca apaga um evento que ainda tem entrega. Logs, span e métricas: [09-observability.md](./09-observability.md).
+
+### Onde roda
+
+O worker é um processo próprio (`pnpm start:worker`). Em desenvolvimento, `RUN_WORKERS_IN_API=true` o executa dentro da API.
+
+## 5.8. Subscribers de Integration Events ([ADR-0039, item 6](../decisions/0039-entrega-de-integration-events-por-fila-no-postgres.md#decisão))
+
+O subscriber executa regra de negócio em reação a um evento. Fica em `application/subscribers/`, sem classe base e sem importar `infra/` (decorators e tipos na T4.10a; execução na T4.11b):
+
+```typescript
+// src/modules/billing/application/subscribers/on-organization-created.subscriber.ts
+@Injectable()
+@IntegrationEventConsumer({ name: 'billing.on-organization-created-subscriber' })
+export class OnOrganizationCreatedSubscriber {
+  constructor(
+    private readonly uow: UnitOfWork,
+    private readonly subscriptions: SubscriptionsRepository,
+  ) {}
+
+  @OnIntegrationEvent(organizationCreatedV1)
+  handle(event: OrganizationCreatedV1) {
+    // Junta-se à transação da entrega: o efeito e o DELETE da entrega saem no mesmo commit.
+    return this.uow.execute(async () => {
+      const { organizationId } = event.payload
+      if (await this.subscriptions.findByOrganizationId(organizationId)) {
+        return right(undefined) // caso esperado sem efeito
+      }
+      const subscription = Subscription.startFree({ organizationId })
+      await this.subscriptions.save(subscription)
+      this.uow.track(subscription)
+      return right(undefined)
+    })
+  }
+}
+```
+
+- **Efeito no PostgreSQL:** só via `UnitOfWork`. Como divide o commit com a conclusão da entrega, acontece **exatamente uma vez**, sem tabela de deduplicação.
+- **`Left` é falha retentável.** Um caso esperado sem efeito devolve `right`; um erro sem conserto lança `NonRetryableEventError`.
+- **Efeito fora do PostgreSQL** (e-mail, gateway de pagamento): pode se repetir se o processo cair antes do commit. Use o `eventId` como chave de idempotência no destino.
+
+## 5.9. Versionamento de Contratos ([ADR-0039, item 8](../decisions/0039-entrega-de-integration-events-por-fila-no-postgres.md#decisão))
+
+- O nome do evento segue `<bounded-context>.<aggregate>.<action>.v<version>` (ex.: `billing.invoice.paid.v1`). O contrato é declarado uma vez, em Zod, com `defineIntegrationEventContract` (ver o [catálogo](../events/catalog.md)).
+- **Mudança incompatível** = novo `.vN`. O produtor emite as duas versões durante a transição.
+- **Mudança compatível** = mesmo nome, `schemaVersion` + 1. O campo recomeça em `1` a cada novo `.vN` ([ADR-0023](../decisions/0023-semantica-de-schema-version.md)). O handler aceita as `schemaVersion` anteriores do mesmo `.vN`, porque a fila pode ter eventos gravados antes do deploy.
+- **Mudança acidental:** um teste de snapshot compara o JSON Schema de cada `(eventName, schemaVersion)` com o arquivo versionado no repositório (a implementar na T4.10a).
+
+## 5.10. O que não existe mais
+
+O [ADR-0039](../decisions/0039-entrega-de-integration-events-por-fila-no-postgres.md) substituiu o desenho anterior. Se encontrar estas peças em ADRs antigos ou no histórico, não as recrie:
+
+| Não existe mais | No lugar |
+| :--- | :--- |
+| Kafka/Redpanda, tópicos, partições e consumer groups | `event_deliveries`, com uma linha por consumidor |
+| Outbox Relay | Fan-out no `PrismaUnitOfWork` |
+| Schema Registry | Contratos Zod + snapshot de JSON Schema |
+| DLQ (`.dlq`) | Status `FAILED` + `pnpm events:redrive` |
+| `processed_events` e `BaseSubscriber` | Efeito e conclusão da entrega no mesmo commit |
+| `BaseProjector`, `_processedEventIds`, `_aggregateVersions` (guarda de versão) e tombstone | `StateProjector` e `AppendProjector` |

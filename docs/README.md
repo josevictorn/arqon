@@ -23,7 +23,7 @@
 | [01-tech-stack.md](./architecture/01-tech-stack.md) | Stack e bibliotecas |
 | [02-directory-structure.md](./architecture/02-directory-structure.md) | Árvore completa de diretórios |
 | [03-module-anatomy.md](./architecture/03-module-anatomy.md) | Estrutura interna de um módulo + regras de dependência |
-| [04-cqrs-and-events.md](./architecture/04-cqrs-and-events.md) | CQRS poliglota, Outbox, Kafka, Projectors, Facades, versionamento |
+| [04-cqrs-and-events.md](./architecture/04-cqrs-and-events.md) | CQRS poliglota, Outbox, fila de entregas, Projectors, Subscribers, Facades, versionamento |
 | [05-integrations-resilience.md](./architecture/05-integrations-resilience.md) | Gateway + ACL + Factory, resiliência, rate limit |
 | [06-security-tenancy-casl.md](./architecture/06-security-tenancy-casl.md) | Auth, JWT, multi-tenancy, cargos dinâmicos, CASL |
 | [07-i18n-and-errors.md](./architecture/07-i18n-and-errors.md) | `DomainError`, i18n, Problem Details |
