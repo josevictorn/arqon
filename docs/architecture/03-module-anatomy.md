@@ -45,6 +45,34 @@ src/modules/billing/
 
 > **Projectors, subscribers e assinatura de eventos** ([ADR-0038](../decisions/0038-posicao-de-projectors-e-subscribers-e-assinatura-de-topicos.md), [ADR-0039](../decisions/0039-entrega-de-integration-events-por-fila-no-postgres.md), [ADR-0040](../decisions/0040-projector-com-varios-documentos-por-evento.md)): o projector é adaptador do read side, fica em `infra/persistence/mongodb/projectors/` e estende `StateProjector` (view de estado: relê a chave e substitui o documento, ou os documentos do grupo) ou `AppendProjector` (log: `_id = eventId`). O subscriber de Integration Event fica em `application/subscribers/`, não tem classe base, não importa `infra/` e faz efeitos no PostgreSQL só via `UnitOfWork`. Os dois assinam eventos só com `@IntegrationEventConsumer({ name: "<ctx>.<nome-kebab>" })` na classe e `@OnIntegrationEvent(contract)` nos métodos; não existe `presentation/consumers/`. Exemplos em [04-cqrs-and-events.md](./04-cqrs-and-events.md), §5.3 e §5.8.
 
+As bases ficam em [src/shared/infra/messaging/projection/](../../src/shared/infra/messaging/projection/). O handler só escolhe o que chamar:
+
+```typescript
+// View de estado: relê a chave e substitui (ou apaga) o documento.
+export class WidgetViewProjector extends StateProjector<WidgetView> {
+  protected readonly view = 'example_widget_views'
+
+  @OnIntegrationEvent(widgetRenamedV1)
+  onRenamed(_event: WidgetRenamedV1, delivery: DeliveryInfo) {
+    return this.refresh(delivery)
+  }
+
+  protected loadState(widgetId: string): Promise<WidgetView | null> { /* PG do módulo ou Facade */ }
+}
+
+// Log: um documento por evento.
+export class WidgetLogProjector extends AppendProjector<WidgetLogEntry> {
+  protected readonly view = 'example_widget_logs'
+
+  @OnIntegrationEvent(widgetCreatedV1)
+  onCreated(event: WidgetCreatedV1) {
+    return this.append(event, { widgetId: event.aggregateId, title: event.payload.title })
+  }
+}
+```
+
+O exemplo completo, com o subscriber, está em [projection-fixtures.ts](../../test/support/projection-fixtures.ts).
+
 ## Regras de Dependência entre Camadas
 
 ```mermaid

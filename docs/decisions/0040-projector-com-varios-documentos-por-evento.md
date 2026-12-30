@@ -4,9 +4,9 @@
 - **Data:** 2026-12-30
 - **Aceito em:** 2026-12-30
 - **Decisores:** José Victor
-- **Tasks relacionadas:** T4.07c (origem), T4.13, T8.07, T9.02, T10.01
+- **Tasks relacionadas:** T4.07c (origem), T4.13a, T4.13b, T8.07, T9.02, T10.01
 - **Complementa:** [ADR-0039](./0039-entrega-de-integration-events-por-fila-no-postgres.md), item 7
-- **Docs afetados:** [04-cqrs-and-events.md](../architecture/04-cqrs-and-events.md) §5.3, [src/modules/AGENTS.md](../../src/modules/AGENTS.md), [catálogo de eventos](../events/catalog.md), specs de [tenancy](../modules/tenancy/spec.md), [notifications](../modules/notifications/spec.md) e [audit](../modules/audit/spec.md), [T4.13](../roadmap/tasks/T4.13-state-and-append-projectors.md)
+- **Docs afetados:** [04-cqrs-and-events.md](../architecture/04-cqrs-and-events.md) §5.3, [src/modules/AGENTS.md](../../src/modules/AGENTS.md), [catálogo de eventos](../events/catalog.md), specs de [tenancy](../modules/tenancy/spec.md), [notifications](../modules/notifications/spec.md) e [audit](../modules/audit/spec.md), [T4.13a](../roadmap/tasks/T4.13a-state-and-append-projectors.md) e [T4.13b](../roadmap/tasks/T4.13b-group-projector-and-maintenance.md)
 
 ## Contexto
 

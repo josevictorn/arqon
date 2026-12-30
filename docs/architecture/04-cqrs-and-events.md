@@ -6,7 +6,7 @@ Para garantir **alta escalabilidade real** e **retirar 100% da carga de leitura 
 
 Os Integration Events vão da escrita aos consumidores por uma **fila de entregas no próprio PostgreSQL** ([ADR-0039](../decisions/0039-entrega-de-integration-events-por-fila-no-postgres.md)), sem broker.
 
-> **Estado da implementação:** o Outbox e o `pg_notify` já existem. A fila, o worker e as bases de projector entram nas tasks T4.09–T4.14 do [ROADMAP](../roadmap/ROADMAP.md). Os trechos que dependem delas estão marcados com "a implementar na T4.xx".
+> **Estado da implementação:** o Outbox, a fila, o worker e as bases `StateProjector` e `AppendProjector` já existem. O projector de grupo e os handlers de manutenção entram na T4.13b do [ROADMAP](../roadmap/ROADMAP.md) e estão marcados com "a implementar na T4.13b".
 
 ## 5.1. Divisão de Responsabilidades: PostgreSQL (Write) vs. MongoDB (Read)
 
@@ -100,7 +100,9 @@ O projector fica em `infra/persistence/mongodb/projectors/` do módulo dono da v
 
 O evento só avisa **que** algo mudou. Nunca aplique `$inc` ou `$set` parcial derivado do payload: uma entrega repetida contaria duas vezes.
 
-### `StateProjector` (a implementar na T4.13)
+### `StateProjector`
+
+Código: [state-projector.ts](../../src/shared/infra/messaging/projection/state-projector.ts).
 
 ```typescript
 // src/modules/billing/infra/persistence/mongodb/projectors/billing-overview.projector.ts
@@ -132,7 +134,7 @@ export class BillingOverviewProjector extends StateProjector<BillingOverviewView
 - **Uma view, um projector:** o `replaceOne` substitui o documento inteiro. Um projector pode ser dono de mais de uma view, se todas usarem a mesma chave.
 - A escrita no MongoDB acontece durante a transação da entrega, mas não faz parte dela. Se o commit falhar depois do `replaceOne`, a entrega volta e o documento é relido e regravado.
 
-### Eventos que afetam vários documentos ([ADR-0040](../decisions/0040-projector-com-varios-documentos-por-evento.md), a implementar na T4.13)
+### Eventos que afetam vários documentos ([ADR-0040](../decisions/0040-projector-com-varios-documentos-por-evento.md), a implementar na T4.13b)
 
 Marcar todas as notificações como lidas ou renomear uma organização afeta muitos documentos com uma só entrega. Nesse caso, a `orderingKey` é a chave do **grupo** dono dos documentos (`organizationId`, `recipientUserId`):
 
@@ -141,13 +143,17 @@ Marcar todas as notificações como lidas ou renomear uma organização afeta mu
 - Dado que muda por outra chave não é copiado para dentro do grupo: vai para uma view própria, e a query combina as duas. Ex.: `member_profile_views`, por `userId`, no `tenancy`.
 - **Custo:** as entregas de um grupo andam em fila, e uma entrega em backoff segura as seguintes. Não emita um evento por documento para contornar isso.
 
-### `AppendProjector` (a implementar na T4.13)
+### `AppendProjector`
+
+Código: [append-projector.ts](../../src/shared/infra/messaging/projection/append-projector.ts).
 
 ```typescript
 // src/modules/audit/infra/persistence/mongodb/projectors/personal-security-audit-log.projector.ts
 @Injectable()
 @IntegrationEventConsumer({ name: 'audit.personal-security-audit-log-projector' })
 export class PersonalSecurityAuditLogProjector extends AppendProjector<SecurityAuditLogEntry> {
+  protected readonly view = 'user_security_audit_logs_views'
+
   @OnIntegrationEvent(passwordChangedV1)
   onPasswordChanged(event: PasswordChangedV1) {
     return this.append(event, toSecurityLogEntry(event)) // _id = event.eventId
@@ -155,7 +161,7 @@ export class PersonalSecurityAuditLogProjector extends AppendProjector<SecurityA
 }
 ```
 
-Um `AppendProjector` também pode ter handlers de **manutenção**, que apagam ou mascaram logs já gravados (ex.: `iam.user.anonymized.v1` no `audit`). Eles são idempotentes e usam valores fixos ou relidos, nunca deltas. Se a chave da manutenção diferir da chave dos logs, a spec do módulo descreve a guarda ([ADR-0040](../decisions/0040-projector-com-varios-documentos-por-evento.md)).
+Um `AppendProjector` também pode ter handlers de **manutenção** (a implementar na T4.13b), que apagam ou mascaram logs já gravados (ex.: `iam.user.anonymized.v1` no `audit`). Eles são idempotentes e usam valores fixos ou relidos, nunca deltas. Se a chave da manutenção diferir da chave dos logs, a spec do módulo descreve a guarda ([ADR-0040](../decisions/0040-projector-com-varios-documentos-por-evento.md)).
 
 ## 5.4. Tratamento de Consistência Eventual (`Read-Your-Own-Writes`)
 

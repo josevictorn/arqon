@@ -63,7 +63,7 @@ saas-boilerplate/
 │   │       ├── i18n/                            # Configuração nestjs-i18n + dicionários (locales/en, locales/pt-BR)
 │   │       ├── observability/                   # OpenTelemetry setup, Pino Logger, CorrelationIdInterceptor
 │   │       ├── resilience/                      # Decorators e Policies (CircuitBreaker, Retry, Timeout, RateLimit)
-│   │       ├── messaging/                       # Fila de Integration Events no PostgreSQL (ADR-0039; T4.10a–T4.13)
+│   │       ├── messaging/                       # Fila de Integration Events no PostgreSQL (ADR-0039; T4.10a–T4.13b)
 │   │       │   ├── delivery/                    # EventDeliveryQueue (claim, lease, backoff), executor, worker e listener (LISTEN)
 │   │       │   ├── consumers/                   # Descoberta dos consumidores no boot e registro de assinaturas
 │   │       │   ├── projection/                  # StateProjector e AppendProjector
