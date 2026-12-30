@@ -48,6 +48,8 @@ describe("parseEnv", () => {
 
     expect(result.isRight()).toBe(true);
     expect(result.value).toMatchObject({
+      EVENT_DELIVERY_MAX_ATTEMPTS: 10,
+      EVENT_HANDLER_TIMEOUT_MS: 30_000,
       HEALTH_CHECK_TIMEOUT_MS: 1000,
       LOG_LEVEL: "info",
       LOG_READ_SAMPLE_RATE: 1,
@@ -73,6 +75,9 @@ describe("parseEnv", () => {
     ["REDIS_KEY_NAMESPACE", "Upper:"],
     ["LOG_READ_SAMPLE_RATE", "2"],
     ["LOG_SLOW_THRESHOLD_MS", "-5"],
+    ["EVENT_DELIVERY_MAX_ATTEMPTS", "-3"],
+    ["EVENT_DELIVERY_MAX_ATTEMPTS", "2.5"],
+    ["EVENT_HANDLER_TIMEOUT_MS", "-7"],
     ["HEALTH_CHECK_TIMEOUT_MS", "-1"],
     ["HEALTH_CHECK_TIMEOUT_MS", "1.5"],
     ["RATE_LIMIT_DEFAULT_LIMIT", "many"],
@@ -128,6 +133,8 @@ describe("parseEnv", () => {
       APP_SLUG: "acme-cloud",
       CORS_ORIGINS: ["http://localhost:5173"],
       DATABASE_URL: "postgresql://user:pass@localhost:5432/acme",
+      EVENT_DELIVERY_MAX_ATTEMPTS: 10,
+      EVENT_HANDLER_TIMEOUT_MS: 30_000,
       HEALTH_CHECK_TIMEOUT_MS: 1000,
       LOG_LEVEL: "info",
       LOG_READ_SAMPLE_RATE: 1,

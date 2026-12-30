@@ -1,4 +1,5 @@
 import { Module } from "@nestjs/common";
+import { EventDeliveryQueue } from "./delivery/event-delivery.queue";
 
 /**
  * Background workers (ADR-0039): the delivery worker (T4.11b/c) and the
@@ -11,5 +12,5 @@ import { Module } from "@nestjs/common";
  * modules last. So never mark this module `@Global()`
  * (`test/workers-module.e2e-spec.ts` guards it).
  */
-@Module({})
+@Module({ providers: [EventDeliveryQueue] })
 export class WorkersModule {}
