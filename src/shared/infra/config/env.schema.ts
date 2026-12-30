@@ -41,6 +41,8 @@ const DEFAULT_WORKER_PORT = 3100;
 const MAX_PORT = 65_535;
 const DEFAULT_LOG_SLOW_THRESHOLD_MS = 500;
 const DEFAULT_HEALTH_CHECK_TIMEOUT_MS = 1000;
+const DEFAULT_EVENT_DELIVERY_MAX_ATTEMPTS = 10;
+const DEFAULT_EVENT_HANDLER_TIMEOUT_MS = 30_000;
 const DEFAULT_RATE_LIMIT_LIMIT = 100;
 const DEFAULT_RATE_LIMIT_TTL_MS = 60_000;
 const DEFAULT_RATE_LIMIT_ORG_RPM = 600;
@@ -77,6 +79,18 @@ export const envSchema = z
     APP_SLUG: z.string().regex(SLUG_PATTERN),
     CORS_ORIGINS: commaSeparated(z.url({ protocol: HTTP_PROTOCOL })),
     DATABASE_URL: z.url({ protocol: POSTGRES_PROTOCOL }),
+    /** Attempts of an event delivery before it becomes `FAILED` (ADR-0039). */
+    EVENT_DELIVERY_MAX_ATTEMPTS: z.coerce
+      .number()
+      .int()
+      .positive()
+      .default(DEFAULT_EVENT_DELIVERY_MAX_ATTEMPTS),
+    /** Timeout of an event handler; the lease of a delivery derives from it. */
+    EVENT_HANDLER_TIMEOUT_MS: z.coerce
+      .number()
+      .int()
+      .positive()
+      .default(DEFAULT_EVENT_HANDLER_TIMEOUT_MS),
     /** Timeout of each `/health/ready` check (T3.08c); a slower one is `down`. */
     HEALTH_CHECK_TIMEOUT_MS: z.coerce
       .number()
