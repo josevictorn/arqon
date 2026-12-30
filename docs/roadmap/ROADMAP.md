@@ -115,7 +115,7 @@ flowchart LR
 | [T4.11b](./tasks/T4.11b-delivery-executor-and-loop.md) | Executor (`RequestContext` `SYSTEM`, validação do envelope, `UnitOfWork`, timeout) e ronda do worker + `drainEventDeliveries()` para testes | T4.11a, T4.10b, T4.03a | 0017, 0019, 0030, 0039 | ✅ |
 | [T4.11c](./tasks/T4.11c-listen-notify-and-graceful-shutdown.md) | Despertar por `LISTEN/NOTIFY` (conexão `pg` dedicada, reconexão com backoff, esvaziamento ao reconectar), coalescência e encerramento gracioso | T4.11b | 0013, 0039 | ✅ |
 | [T4.12a](./tasks/T4.12a-delivery-observability.md) | Observabilidade: linha canônica `event.delivery.*`, span CONSUMER, métricas da fila e painel do Grafana | T4.11b | 0006, 0013, 0032, 0039 | ✅ |
-| [T4.12b](./tasks/T4.12b-outbox-cleanup-and-redrive.md) | Operação: limpeza do Outbox em lotes (`OUTBOX_RETENTION_DAYS`) e `pnpm events:redrive` | T4.09, T4.03a | 0012, 0013, 0039 | 📝 |
+| [T4.12b](./tasks/T4.12b-outbox-cleanup-and-redrive.md) | Operação: limpeza do Outbox em lotes (`OUTBOX_RETENTION_DAYS`) e `pnpm events:redrive` | T4.09, T4.03a | 0012, 0013, 0039 | ✅ |
 | [T4.13](./tasks/T4.13-state-and-append-projectors.md) | `StateProjector` (um documento ou grupo de documentos) + `AppendProjector` com handlers de manutenção (Mongo) e padrão de subscriber sem classe base | T4.11b, T3.06 | 0030, 0038, 0039, 0040 | 📝 |
 | [T4.14](./tasks/T4.14-event-pipeline-e2e.md) | Teste e2e do pipeline completo (exatamente uma vez, idempotência, `FAILED`, redrive e ordem) com um módulo `example` descartável | T4.11c, T4.12a, T4.12b, T4.13 | 0030, 0038, 0039 | 📝 |
 

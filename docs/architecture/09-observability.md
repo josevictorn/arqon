@@ -91,6 +91,7 @@
      ```
 
      A mensagem do erro só sai em `dead`: em `failed` ela se repetiria a cada tentativa e pode ter dado pessoal. Se o PostgreSQL cai antes de a falha ser gravada, a linha sai com `nextAttemptAt: null` (a entrega volta quando o *lease* expira), junto do `event.worker.failed`.
+   - **Limpeza do Outbox (T4.12b):** `outbox.cleanup.completed` (`info`, com `deleted` e `durationMs`), só quando apagou algo, e `outbox.cleanup.failed` (`error`); o próximo ciclo tenta de novo.
 3. **Métricas & Healthchecks (Prometheus + Grafana)**:
    - Endpoint `/metrics` para Prometheus (latência HTTP p95/p99, taxa de abertura de Circuit Breakers e fila de entregas).
    - **Fila de entregas (T4.12a)**, com o prefixo `${APP_SLUG}_` e só nos processos com o `WorkersModule`:

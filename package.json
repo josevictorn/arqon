@@ -13,6 +13,7 @@
     "db:migrate": "prisma migrate dev",
     "dev": "nest start --watch --exec \"node --require ./dist/instrumentation.js\"",
     "dev:worker": "PROCESS_ROLE=worker nest start --watch --entryFile main.worker --exec \"node --require ./dist/instrumentation.js\"",
+    "events:redrive": "node dist/cli/events-redrive.js",
     "format": "biome format --write",
     "infra:down": "docker compose --profile full down",
     "infra:reset": "docker compose --profile full down --volumes --remove-orphans",

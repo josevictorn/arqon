@@ -275,7 +275,17 @@ Uma entrega `FAILED` **não** segura as próximas da mesma chave. Por isso, um r
 
 ### `FAILED` e redrive ([ADR-0039, item 9](../decisions/0039-entrega-de-integration-events-por-fila-no-postgres.md#decisão))
 
-Entregas `FAILED` ficam na tabela até alguém agir. Depois de corrigir a causa, `pnpm events:redrive` (T4.12b) devolve a entrega para `PENDING`. A limpeza do Outbox nunca apaga um evento que ainda tem entrega. Logs, span e métricas: [09-observability.md](./09-observability.md).
+Entregas `FAILED` ficam na tabela até alguém agir. Depois de corrigir a causa, `pnpm events:redrive` (T4.12b) devolve a entrega para `PENDING` e acorda o worker:
+
+| Comando | Efeito |
+|---|---|
+| `pnpm events:redrive --id <deliveryId>` | Devolve uma entrega; sai com código 1 se ela não está `FAILED` |
+| `pnpm events:redrive --consumer <nome>` | Devolve todas as `FAILED` do consumidor; avisa se ele não existe no código (a entrega ficaria `PENDING` para sempre) |
+| `pnpm events:redrive --all` | Só mostra a contagem; `--all --yes` devolve todas |
+
+O comando usa o build (`dist/`) e as mesmas variáveis de ambiente da API, com PostgreSQL, MongoDB e Redis no ar. A entrega volta com `attempts = 0`, ou seja, com todas as tentativas: se o defeito continua, ela volta a `FAILED` depois de `EVENT_DELIVERY_MAX_ATTEMPTS`. O `last_error` fica até a próxima falha. A entrega pode rodar depois de eventos mais novos da mesma chave, ou ao mesmo tempo que um deles já em andamento.
+
+**Limpeza do Outbox:** no boot e a cada hora, cada worker apaga, em lotes de 1.000, os eventos com mais de `OUTBOX_RETENTION_DAYS`. Um evento que ainda tem entrega, `PENDING` ou `FAILED`, nunca é apagado. Logs, span e métricas: [09-observability.md](./09-observability.md).
 
 ### Onde roda
 

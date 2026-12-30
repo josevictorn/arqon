@@ -5,6 +5,7 @@ import { EventDeliveryMetrics } from "./delivery/event-delivery.metrics";
 import { EventDeliveryQueue } from "./delivery/event-delivery.queue";
 import { EventDeliveryWorker } from "./delivery/event-delivery.worker";
 import { EventQueueMetrics } from "./delivery/event-queue.metrics";
+import { OutboxCleanupJob } from "./outbox-cleanup.job";
 
 /**
  * Background workers (ADR-0039): the delivery worker (T4.11b), its `LISTEN`
@@ -25,6 +26,7 @@ import { EventQueueMetrics } from "./delivery/event-queue.metrics";
     EventDeliveryExecutor,
     EventDeliveryWorker,
     EventDeliveryListener,
+    OutboxCleanupJob,
   ],
 })
 export class WorkersModule {}
