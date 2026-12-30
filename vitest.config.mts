@@ -56,6 +56,7 @@ export default defineConfig({
     coverage: {
       exclude: [
         "src/main.ts",
+        "src/main.worker.ts",
         "src/**/*.spec.ts",
         "src/**/*.int-spec.ts",
         "src/shared/infra/database/prisma/generated/**",

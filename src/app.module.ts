@@ -1,4 +1,4 @@
-import { Module } from "@nestjs/common";
+import { type DynamicModule, Module } from "@nestjs/common";
 import { RedisModule } from "@/shared/infra/cache/redis.module";
 import { EnvModule } from "@/shared/infra/config/env.module";
 import { RequestContextModule } from "@/shared/infra/context/request-context.module";
@@ -9,9 +9,15 @@ import { HttpErrorsModule } from "@/shared/infra/http/errors/http-errors.module"
 import { HealthModule } from "@/shared/infra/http/health/health.module";
 import { RateLimitModule } from "@/shared/infra/http/rate-limit/rate-limit.module";
 import { ValidationModule } from "@/shared/infra/http/validation/validation.module";
+import { WorkersModule } from "@/shared/infra/messaging/workers.module";
 import { LoggingModule } from "@/shared/infra/observability/logging/logging.module";
 import { MetricsModule } from "@/shared/infra/observability/metrics/metrics.module";
 import { ResilienceModule } from "@/shared/infra/resilience/resilience.module";
+
+export interface AppModuleOptions {
+  /** `RUN_WORKERS_IN_API`: also runs the workers in this process. */
+  readonly runWorkers: boolean;
+}
 
 @Module({
   imports: [
@@ -30,4 +36,15 @@ import { ResilienceModule } from "@/shared/infra/resilience/resilience.module";
     ResilienceModule,
   ],
 })
-export class AppModule {}
+export class AppModule {
+  /**
+   * A method, not an `if` in the decorator: that one would run on import,
+   * before `loadEnv()` reads the `.env` file.
+   */
+  static register(options: AppModuleOptions): DynamicModule {
+    return {
+      imports: options.runWorkers ? [WorkersModule] : [],
+      module: AppModule,
+    };
+  }
+}

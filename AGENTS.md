@@ -50,6 +50,7 @@ Todos são scripts reais do `package.json` (garantido por `test/infra/agents-md.
 |---|---|
 | Instalar | `pnpm install` |
 | Rodar a API em watch / build / produção | `pnpm dev` / `pnpm build` / `pnpm start` |
+| Rodar o worker (processo próprio, probes e `/metrics` em `WORKER_PORT`) em watch / produção | `pnpm dev:worker` / `pnpm start:worker` |
 | Subir infra `core` (Postgres, Mongo, Redis) / todos os profiles | `pnpm infra:up` / `pnpm infra:up:full` |
 | Parar infra (mantém volumes) / parar e **apagar** volumes | `pnpm infra:down` / `pnpm infra:reset` |
 | Prisma: gerar client / nova migration (dev) / aplicar migrations (CI, produção) | `pnpm db:generate` / `pnpm db:migrate` / `pnpm db:deploy` |
@@ -72,6 +73,7 @@ Todos são scripts reais do `package.json` (garantido por `test/infra/agents-md.
 - **`test/architecture/fixtures/` viola as regras de propósito** (prova o `arch:check`) e é excluído de Biome, `tsc` e dependency-cruiser. Não "conserte" nem importe esses arquivos.
 - **MongoDB 8 não sobe em kernel Linux `6.19`–`7.0.13`** (Docker Desktop antigo). Veja "Troubleshooting" no [README](./README.md).
 - **OpenTelemetry só funciona por preload.** `pnpm start`/`pnpm dev` carregam `dist/instrumentation.js` com `--require` antes do `main`. Não mova a inicialização do SDK para o `main.ts` nem importe `@nestjs/core`, `fastify`, `mongodb`, `ioredis`, `@prisma/client` ou `pino` no grafo do `instrumentation.ts`: os spans somem em silêncio (`test/scripts/instrumentation-preload.spec.ts` barra).
+- **`pnpm dev` e `pnpm dev:worker` não rodam juntos:** os dois apagam e recompilam o mesmo `dist/`. Em desenvolvimento, use `RUN_WORKERS_IN_API=true` com `pnpm dev`. Rode o worker sempre pelos scripts: são eles que definem `PROCESS_ROLE=worker`, de onde sai o `service.name`.
 - **`LISTEN` não passa pelo Prisma nem pelo PgBouncer em modo *transaction*.** O worker de entregas escuta `outbox_new_event` numa conexão `pg` dedicada (`DATABASE_LISTEN_URL`) em `src/shared/infra/messaging/` (ADR-0039).
 - **Regras por pasta:** `src/shared/core`, `src/shared/infra`, `src/modules`, `src/integrations` e `test` têm `AGENTS.md` próprio (com symlinks `CLAUDE.md`/`GEMINI.md`). Leia o da pasta que vai editar.
 

@@ -107,6 +107,16 @@ describe("node --require ./instrumentation.js (T3.08b)", () => {
     });
   });
 
+  it("keeps the preload clean for the worker process too (T4.03a)", () => {
+    expect(
+      probe({
+        ...VALID_ENV,
+        OTEL_SDK_DISABLED: "false",
+        PROCESS_ROLE: "worker",
+      })
+    ).toEqual({ loadedEarly: [], nestPatched: true, redisPatched: true });
+  });
+
   it("patches nothing with OTEL_SDK_DISABLED=true", () => {
     expect(probe({ ...VALID_ENV, OTEL_SDK_DISABLED: "true" })).toMatchObject({
       nestPatched: false,
