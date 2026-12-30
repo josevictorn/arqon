@@ -5,7 +5,7 @@
 - **Status:** ✅ Especificado
 - **PRD:** [`./prd.md`](./prd.md)
 - **Fase do roadmap:** F8
-- **ADRs relevantes:** [0008](../../decisions/0008-idempotencia-de-consumers.md), [0009](../../decisions/0009-domain-events-e-unit-of-work.md), [0014](../../decisions/0014-identificadores-uuidv7.md), [0015](../../decisions/0015-jwt-assimetrico-eddsa-ed25519.md), [0016](../../decisions/0016-resolucao-tenant-ativo-por-requisicao.md), [0017](../../decisions/0017-isolamento-multi-tenant-rls.md)
+- **ADRs relevantes:** [0009](../../decisions/0009-domain-events-e-unit-of-work.md), [0014](../../decisions/0014-identificadores-uuidv7.md), [0015](../../decisions/0015-jwt-assimetrico-eddsa-ed25519.md), [0016](../../decisions/0016-resolucao-tenant-ativo-por-requisicao.md), [0017](../../decisions/0017-isolamento-multi-tenant-rls.md), [0039](../../decisions/0039-entrega-de-integration-events-por-fila-no-postgres.md), [0040](../../decisions/0040-projector-com-varios-documentos-por-evento.md)
 
 ---
 
@@ -85,11 +85,13 @@ Toda violação retorna `Left<DomainError>` com `code` e `i18nKey` traduzidos em
 | `CancelInviteCommand` | `{ organizationId, inviteId, ability }` | CASL Nível 2 `ability.can('delete', subject('Invite', invite))` (suporta `onlyOwnResource: true` via `createdById: invitedByUserId`); marca `status = CANCELED` | `tenancy.invite.canceled.v1` |
 | `AcceptInviteCommand` | `{ token, currentUserId }` | INV-10 (`IamFacade.getUserSummaryById(currentUserId)` valida `email`), INV-04 (revalida quota `max_members` em tempo de aceite); UoW: marca `Invite` como `ACCEPTED` + adiciona `Membership` na `Organization` | `tenancy.member.accepted.v1` |
 
-### 3.2. Subscribers de Eventos Externos (`src/modules/tenancy/presentation/consumers/`)
+### 3.2. Subscribers de Eventos Externos (`src/modules/tenancy/application/subscribers/` — [ADR-0038](../../decisions/0038-posicao-de-projectors-e-subscribers-e-assinatura-de-topicos.md))
 
-| Subscriber | Evento Consumido | Efeito Idempotente (`BaseSubscriber` / `processed_events` — ADR-0008) |
-|---|---|---|
-| `OnUserAnonymizedSubscriber` | `iam.user.anonymized.v1` | Remove todos os `Membership`s restantes do `userId` anonimizado, cancela convites `PENDING` destinados a ele, invalida o Redis e emite `tenancy.member.removed.v1` (`reason: 'USER_ANONYMIZED'`) para cada organização afetada. |
+Sem classe base ([ADR-0039](../../decisions/0039-entrega-de-integration-events-por-fila-no-postgres.md)): o efeito no PostgreSQL e a conclusão da entrega saem no mesmo commit, então acontecem uma única vez. `Left` provoca nova tentativa; um caso esperado sem efeito devolve `right`.
+
+| Subscriber | Evento consumido | Efeito no PostgreSQL (via `UnitOfWork`) | Efeito externo e repetição |
+|---|---|---|---|
+| `OnUserAnonymizedSubscriber` | `iam.user.anonymized.v1` | Remove todos os `Membership`s restantes do `userId`, cancela os convites `PENDING` destinados a ele (ver [Perguntas abertas](#7-perguntas-abertas), item 1) e emite `tenancy.member.removed.v1` (`reason: 'USER_ANONYMIZED'`) para cada organização afetada. Sem vínculos restantes, devolve `right` sem efeito. | Apaga as chaves `permissions:org:{orgId}:user:{userId}` no Redis (repetir é inofensivo). |
 
 ### 3.3. Queries (Read — MongoDB)
 
@@ -97,16 +99,19 @@ Toda violação retorna `Left<DomainError>` com `code` e `i18nKey` traduzidos em
 |---|---|---|---|
 | `ListMyOrganizationsQuery` | `organization_members_views` (índice por `userId`) | `JwtAuthGuard` | `Array<{ organizationId, name, slug, requireMfa, roles: Array<{ id, name, isSystemOwner }>, joinedAt }>` |
 | `GetOrganizationDetailsQuery` | `organization_details_views` | `read Organization` | `{ id, name, slug, requireMfa, membersCount, pendingInvitesCount, createdAt }` |
-| `FetchOrganizationMembersQuery` | `organization_members_views` + `organization_invites_views` | `read Member` | `{ members: Array<{ userId, name, email, avatarUrl, roles, joinedAt }>, pendingInvites: Array<{ inviteId, email, roles, invitedByUserId, expiresAt, createdAt }> }` |
+| `FetchOrganizationMembersQuery` | `organization_members_views` + `organization_invites_views` + `member_profile_views` (nome, e-mail e avatar) | `read Member` | `{ members: Array<{ userId, name, email, avatarUrl, roles, joinedAt }>, pendingInvites: Array<{ inviteId, email, roles, invitedByUserId, expiresAt, createdAt }> }` |
 | `FetchOrganizationRolesQuery` | `organization_roles_views` | `read Role` | `Array<{ id, name, description, isSystemOwner, permissions, membersCount, createdAt, updatedAt }>` |
 | `GetInvitePreviewByTokenQuery` | PostgreSQL (`invites` + `organizations`) | `@Public()` | `{ inviteId, organizationName, organizationSlug, email, expiresAt, status }` |
 
-### 3.4. Read Models / Projectors (`src/modules/tenancy/presentation/projectors/`)
+### 3.4. Read Models / Projectors (`src/modules/tenancy/infra/persistence/mongodb/projectors/` — [ADR-0038](../../decisions/0038-posicao-de-projectors-e-subscribers-e-assinatura-de-topicos.md))
 
-| Projector | Collection MongoDB | Eventos Consumidos | Comportamento Idempotente (`BaseProjector` — ADR-0008) |
-|---|---|---|---|
-| `OrganizationMembersProjector` | `organization_members_views`<br/>`organization_invites_views`<br/>`organization_details_views` | • `tenancy.organization.created.v1`<br/>• `tenancy.organization.updated.v1`<br/>• `tenancy.organization.deleted.v1`<br/>• `tenancy.member.invited.v1`<br/>• `tenancy.invite.canceled.v1`<br/>• `tenancy.member.accepted.v1`<br/>• `tenancy.member.roles_updated.v1`<br/>• `tenancy.member.removed.v1`<br/>• `iam.user.updated.v1` | Mantém a visão desnormalizada de membros (com `name`, `email`, `avatarUrl` hidratados via `IamFacade` na entrada e sincronizados via `iam.user.updated.v1`), convites pendentes e o resumo da organização. Em `organization.deleted.v1`, remove todos os documentos daquela `organizationId`. |
-| `OrganizationRolesProjector` | `organization_roles_views` | • `tenancy.role.updated.v1`<br/>• `tenancy.member.accepted.v1`<br/>• `tenancy.member.roles_updated.v1`<br/>• `tenancy.member.removed.v1`<br/>• `tenancy.organization.deleted.v1` | Mantém a lista de cargos da organização com suas regras ABAC e o contador pré-calculado `membersCount` (`$inc`). |
+> **Projectors de grupo ([ADR-0040](../../decisions/0040-projector-com-varios-documentos-por-evento.md)).** `OrganizationMembersProjector` e `OrganizationRolesProjector` gravam vários documentos por evento, usando a organização como grupo.
+
+| Projector | Base | Collection MongoDB | Chave do documento / `orderingKey` | Fonte do estado | Eventos consumidos | Comportamento |
+|---|---|---|---|---|---|---|
+| `OrganizationMembersProjector` | `StateProjector` (grupo) | • `organization_members_views` (`_id` = `{organizationId}:{userId}`)<br/>• `organization_invites_views` (`_id` = `inviteId`)<br/>• `organization_details_views` (`_id` = `organizationId`) | Grupo `organizationId` (`[payload.organizationId]` em `tenancy.member.*` e `tenancy.invite.*`) | Tabelas `organizations`, `memberships`, `invites` e `roles` | • `tenancy.organization.created.v1`<br/>• `tenancy.organization.updated.v1`<br/>• `tenancy.organization.deleted.v1`<br/>• `tenancy.member.invited.v1`<br/>• `tenancy.invite.canceled.v1`<br/>• `tenancy.member.accepted.v1`<br/>• `tenancy.member.roles_updated.v1`<br/>• `tenancy.member.removed.v1` | • Eventos de membro ou convite: relê o membro e/ou convite citado e o resumo da organização (`membersCount` e `pendingInvitesCount` recontados).<br/>• `organization.created`: relê o `Owner` e o resumo.<br/>• `organization.updated`: relê o resumo e todos os membros, em lotes, porque `name`, `slug` e `requireMfa` aparecem em cada um.<br/>• `organization.deleted`: nada mais existe no PG, então apaga todos os documentos do grupo.<br/>• `organization_invites_views` só contém convites `PENDING`. |
+| `MemberProfilesProjector` | `StateProjector` | `member_profile_views` | `userId` (`[payload.ownerUserId]` em `organization.created`; `[payload.userId]` em `tenancy.member.*`) | `IamFacade.getUserSummaryById`; tabela `memberships` (o usuário ainda é membro de alguma organização?) | • `iam.user.updated.v1`<br/>• `iam.user.anonymized.v1`<br/>• `tenancy.organization.created.v1`<br/>• `tenancy.member.accepted.v1`<br/>• `tenancy.member.removed.v1` | Guarda `name`, `email` e `avatarUrl` uma vez por usuário, em vez de repeti-los em cada organização. O estado é `null`, e o documento é apagado, se o usuário foi anonimizado ou não é membro de nenhuma organização. A exclusão de uma organização não dispara esta releitura: o perfil fica até o próximo evento do usuário. |
+| `OrganizationRolesProjector` | `StateProjector` (grupo) | `organization_roles_views` (`_id` = `roleId`) | Grupo `organizationId` (`[payload.organizationId]` em `tenancy.role.*` e `tenancy.member.*`) | Tabelas `roles` e `memberships` | • `tenancy.role.updated.v1`<br/>• `tenancy.member.accepted.v1`<br/>• `tenancy.member.roles_updated.v1`<br/>• `tenancy.member.removed.v1`<br/>• `tenancy.organization.deleted.v1` | • `role.updated`: relê o cargo; se foi excluído, apaga o documento.<br/>• Eventos de membro: relê os cargos citados no payload (os anteriores e os atuais) e reconta `membersCount`.<br/>• `organization.deleted`: apaga todos os documentos do grupo. |
 
 ---
 
@@ -143,18 +148,20 @@ export abstract class TenancyFacadeContract {
   ): Promise<OrganizationSummaryDto[]>
 
   abstract getOrganizationOwnerUserIds(organizationId: string): Promise<string[]>
+
+  abstract countActiveMembers(organizationId: string): Promise<number>
 }
 ```
-*(Nota: `getOrganizationOwnerUserIds` permite que o módulo `notifications` saiba quais usuários são `Owner` para notificá-los em `billing.invoice.payment_failed.v1`).*
+*(Nota: `getOrganizationOwnerUserIds` permite que o módulo `notifications` saiba quais usuários são `Owner` para notificá-los em `billing.invoice.payment_failed.v1`. `getOrganizationSummary` e `countActiveMembers` alimentam o `BillingOverviewProjector` e leem sempre o PostgreSQL, nunca cache ou view.)*
 
 ### 4.2. Facades Consumidas pelo `tenancy`
 
 - **`BillingFacadeContract.checkFeatureQuota({ organizationId, featureKey: 'max_members', currentUsage })`:** consumida em `InviteMemberCommand` e `AcceptInviteCommand`.
-- **`IamFacadeContract.getUserSummaryById(userId)` / `getUserByEmail(email)`:** consumida em `InviteMemberCommand` (para verificar se o e-mail já é membro), `AcceptInviteCommand` (para validar `user.email === invite.email`) e no `OrganizationMembersProjector`.
+- **`IamFacadeContract.getUserSummaryById(userId)` / `getUserByEmail(email)`:** consumida em `InviteMemberCommand` (para verificar se o e-mail já é membro), `AcceptInviteCommand` (para validar `user.email === invite.email`) e no `MemberProfilesProjector`.
 
 ### 4.3. Integration Events Publicados pelo `tenancy`
 
-| Tópico | Quando é emitido | Payload (Resumo) | Consumidores |
+| Evento | Quando é emitido | Payload (Resumo) | Consumidores |
 |---|---|---|---|
 | `tenancy.organization.created.v1` | `CreateOrganizationCommand` | `{ organizationId, name, slug, ownerUserId, requireMfa }` | `billing` (cria assinatura `Free` + `BillingOverviewProjector`), `tenancy` (projectors), `audit` |
 | `tenancy.organization.updated.v1` | `UpdateOrganizationCommand` | `{ organizationId, name, slug, requireMfa }` | `billing` (`BillingOverviewProjector` atualiza nome), `tenancy` (projectors), `audit` |
@@ -163,8 +170,8 @@ export abstract class TenancyFacadeContract {
 | `tenancy.member.roles_updated.v1` | `AssignRolesToMemberCommand`, `TransferOwnershipCommand` | `{ organizationId, userId, previousRoleIds, currentRoleIds }` | `tenancy` (projectors), `audit` |
 | `tenancy.member.invited.v1` | `InviteMemberCommand`, `ResendInviteCommand` | `{ organizationId, organizationName, inviteId, email, roleIds, invitedByUserId, inviteToken, locale, expiresAt }` | `notifications` (e-mail de convite), `tenancy` (`OrganizationMembersProjector`), `audit` *(sem `inviteToken`)* |
 | `tenancy.invite.canceled.v1` | `CancelInviteCommand` | `{ organizationId, inviteId, email, canceledByUserId }` | `tenancy` (`OrganizationMembersProjector`), `audit` |
-| `tenancy.member.accepted.v1` | `AcceptInviteCommand` | `{ organizationId, userId, inviteId, roleIds }` | `billing` (`BillingOverviewProjector` `$inc currentMembers`), `tenancy` (projectors), `audit` |
-| `tenancy.member.removed.v1` | `RemoveMemberCommand`, `LeaveOrganizationCommand`, `OnUserAnonymizedSubscriber` | `{ organizationId, userId, roleIds, reason: 'REMOVED_BY_ADMIN' \| 'LEFT_VOLUNTARILY' \| 'USER_ANONYMIZED' }` | `billing` (`BillingOverviewProjector` `$inc currentMembers: -1`), `tenancy` (projectors), `audit` |
+| `tenancy.member.accepted.v1` | `AcceptInviteCommand` | `{ organizationId, userId, inviteId, roleIds }` | `billing` (`BillingOverviewProjector` relê a contagem), `notifications` (avisa quem convidou), `tenancy` (projectors), `audit` |
+| `tenancy.member.removed.v1` | `RemoveMemberCommand`, `LeaveOrganizationCommand`, `OnUserAnonymizedSubscriber` | `{ organizationId, userId, roleIds, reason: 'REMOVED_BY_ADMIN' \| 'LEFT_VOLUNTARILY' \| 'USER_ANONYMIZED' }` | `billing` (`BillingOverviewProjector` relê a contagem), `tenancy` (projectors), `audit` |
 
 ---
 
@@ -280,3 +287,12 @@ model Invite {
 | `DELETE` | `/organizations/:orgId/invites/:inviteId` | `CancelInviteCommand` | `PoliciesGuard` (`delete Invite` + CASL Nível 2) | `204 No Content` |
 | `GET` | `/invites/:token` | `GetInvitePreviewByTokenQuery` | `@Public()` | `200 OK` |
 | `POST` | `/invites/:token/accept` | `AcceptInviteCommand` | `JwtAuthGuard` | `200 OK` |
+
+---
+
+## 7. Perguntas abertas
+
+1. **Convites pendentes de uma conta anonimizada.** `iam.user.anonymized.v1` só traz o `userId`, e nesse momento o e-mail já foi apagado no `iam`. O `OnUserAnonymizedSubscriber` não tem como achar os convites, que são gravados por e-mail. Decidir antes da T8.04 (ex.: cancelar os convites já em `iam.user.deletion_requested.v1`, que traz o e-mail).
+2. **`auditLogsEnabled` sem origem.** A `TenancyFacade` devolve o campo e o `audit` depende dele, mas `Organization` não o tem no domínio, na tabela nem no `UpdateOrganizationCommand`. Decidir antes da T8.01.
+3. **Nome de cargo desatualizado.** `organization_members_views` e `organization_invites_views` mostram o nome dos cargos, mas o `OrganizationMembersProjector` não consome `tenancy.role.updated.v1`. **Recomendação:** guardar só os `roleIds` e buscar os nomes em `organization_roles_views` na query. Decidir ao detalhar a T8.07.
+4. **`tenantId` de eventos emitidos em reação ao `iam`.** O envelope herda o `tenantId` do contexto da entrega, que é `null` em `iam.user.anonymized.v1`. O `tenancy.member.removed.v1` emitido pelo `OnUserAnonymizedSubscriber` sairia sem tenant, embora o payload tenha `organizationId`. Decidir antes da T8.04.

@@ -5,7 +5,7 @@
 - **Status:** ✅ Especificado
 - **PRD:** [`./prd.md`](./prd.md)
 - **Fase do roadmap:** F10
-- **ADRs relevantes:** [0008](../../decisions/0008-idempotencia-de-consumers.md), [0014](../../decisions/0014-identificadores-uuidv7.md), [0016](../../decisions/0016-resolucao-tenant-ativo-por-requisicao.md), [0018](../../decisions/0018-taxonomia-eventos-billing-e-catalogo-planos.md), [0019](../../decisions/0019-envelope-integration-event.md), [0020](../../decisions/0020-schema-registry-json-schema.md)
+- **ADRs relevantes:** [0014](../../decisions/0014-identificadores-uuidv7.md), [0016](../../decisions/0016-resolucao-tenant-ativo-por-requisicao.md), [0018](../../decisions/0018-taxonomia-eventos-billing-e-catalogo-planos.md), [0019](../../decisions/0019-envelope-integration-event.md), [0039](../../decisions/0039-entrega-de-integration-events-por-fila-no-postgres.md), [0040](../../decisions/0040-projector-com-varios-documentos-por-evento.md)
 
 ---
 
@@ -33,14 +33,20 @@
 
 ---
 
-## 3. Projectors e Queries (`src/modules/audit/application/`)
+## 3. Projectors e Queries
 
-### 3.1. Projectors (`src/modules/audit/application/projectors/`)
+### 3.1. Projectors (`src/modules/audit/infra/persistence/mongodb/projectors/` — [ADR-0038](../../decisions/0038-posicao-de-projectors-e-subscribers-e-assinatura-de-topicos.md))
 
-| Projector | Collections MongoDB | Eventos Consumidos | Comportamento Idempotente (`_id = eventId` — ADR-0008 / ADR-0019) |
-|---|---|---|---|
-| `OrganizationAuditLogProjector` | `organization_audit_logs_views` | • `tenancy.organization.created.v1`<br/>• `tenancy.organization.updated.v1`<br/>• `tenancy.organization.deleted.v1`<br/>• `tenancy.role.updated.v1`<br/>• `tenancy.member.invited.v1`<br/>• `tenancy.invite.canceled.v1`<br/>• `tenancy.member.accepted.v1`<br/>• `tenancy.member.roles_updated.v1`<br/>• `tenancy.member.removed.v1`<br/>• `billing.subscription.updated.v1`<br/>• `billing.invoice.paid.v1`<br/>• `billing.invoice.payment_failed.v1`<br/>• `iam.user.anonymized.v1` | 1. Em `tenancy.organization.deleted.v1`: remove os logs da `organizationId` excluída.<br/>2. Em `iam.user.anonymized.v1`: preserva todos os documentos históricos das organizações, mas executa `updateMany({ 'actor.actorId': userId }, { $set: { 'actor.actorName': 'Deleted User', 'actor.actorEmail': 'deleted@deleted.invalid' } })`.<br/>3. Para os demais eventos: consulta `TenancyFacade.getOrganizationSummary(orgId)` e `BillingFacade.getOrganizationAuditLogPolicy(orgId)`. Se `!org.auditLogsEnabled \|\| !policy.enabled \|\| policy.retentionDays === 0`, retorna imediatamente (*no-op*). Caso contrário, hidrata `actorName`/`actorEmail` via `IamFacade.getUserSummaryById`, sanitiza o payload via `AuditLogSanitizer`, calcula `expiresAt` (`null` se `'unlimited'`, ou `occurredAt + retentionDays`) e insere com `updateOne({ _id: eventId }, { $setOnInsert: doc }, { upsert: true })`. |
-| `PersonalSecurityAuditLogProjector` | `user_security_audit_logs_views` | • `iam.user.registered.v1`<br/>• `iam.user.email_verified.v1`<br/>• `iam.session.authenticated.v1`<br/>• `iam.session.revoked.v1`<br/>• `iam.mfa.enabled.v1`<br/>• `iam.mfa.disabled.v1`<br/>• `iam.password.reset_requested.v1`<br/>• `iam.password.changed.v1`<br/>• `iam.user.deletion_requested.v1`<br/>• `iam.user.deletion_canceled.v1`<br/>• `iam.user.anonymized.v1` | 1. Em `iam.user.anonymized.v1`: remove todos os documentos com `userId` em `user_security_audit_logs_views`.<br/>2. Para os demais eventos: sanitiza o payload, calcula `expiresAt = occurredAt + PERSONAL_SECURITY_LOG_RETENTION_DAYS` (default `90` dias via `.env`) e insere idempotentemente por `_id = eventId`. |
+> Os handlers marcados como **manutenção** apagam ou mascaram logs já gravados, conforme o [ADR-0040](../../decisions/0040-projector-com-varios-documentos-por-evento.md).
+
+| Projector | Base | Collection MongoDB | Chave do documento / `orderingKey` | Fonte do estado | Eventos consumidos | Comportamento |
+|---|---|---|---|---|---|---|
+| `OrganizationAuditLogProjector` | `AppendProjector` | `organization_audit_logs_views` | `_id` = `eventId`. `orderingKey` = `organizationId` (`[payload.organizationId]` quando não é o `aggregateId`); em `iam.user.anonymized.v1`, `userId` (exceção abaixo) | O próprio evento; `TenancyFacade.getOrganizationSummary`, `BillingFacade.getOrganizationAuditLogPolicy` e `IamFacade.getUserSummaryById` | • `tenancy.organization.created.v1`<br/>• `tenancy.organization.updated.v1`<br/>• `tenancy.organization.deleted.v1`<br/>• `tenancy.role.updated.v1`<br/>• `tenancy.member.invited.v1`<br/>• `tenancy.invite.canceled.v1`<br/>• `tenancy.member.accepted.v1`<br/>• `tenancy.member.roles_updated.v1`<br/>• `tenancy.member.removed.v1`<br/>• `billing.subscription.updated.v1`<br/>• `billing.invoice.paid.v1`<br/>• `billing.invoice.payment_failed.v1`<br/>• `iam.user.anonymized.v1` | 1. `tenancy.organization.deleted.v1` (manutenção): remove os logs da `organizationId` excluída.<br/>2. `iam.user.anonymized.v1` (manutenção): preserva os documentos, mas mascara o ator com valores fixos: `updateMany({ 'actor.actorId': userId }, { $set: { 'actor.actorName': 'Deleted User', 'actor.actorEmail': 'deleted@deleted.invalid' } })`.<br/>3. Demais eventos: se a organização não existe mais, ou se `!org.auditLogsEnabled \|\| !policy.enabled \|\| policy.retentionDays === 0`, conclui sem gravar. Caso contrário, hidrata `actorName`/`actorEmail`, sanitiza o payload via `AuditLogSanitizer`, calcula `expiresAt` (`null` se `'unlimited'`, ou `occurredAt + retentionDays`) e insere com `updateOne({ _id: eventId }, { $setOnInsert: doc }, { upsert: true })`. |
+| `PersonalSecurityAuditLogProjector` | `AppendProjector` | `user_security_audit_logs_views` | `_id` = `eventId`. `orderingKey` = `userId` (`[payload.userId]` nos eventos `iam.session.*`, `iam.mfa.*` e `iam.password.*`) | O próprio evento; `IamFacade.getUserSummaryById` (`isAnonymized`) | • `iam.user.registered.v1`<br/>• `iam.user.email_verified.v1`<br/>• `iam.session.authenticated.v1`<br/>• `iam.session.revoked.v1`<br/>• `iam.mfa.enabled.v1`<br/>• `iam.mfa.disabled.v1`<br/>• `iam.password.reset_requested.v1`<br/>• `iam.password.changed.v1`<br/>• `iam.user.deletion_requested.v1`<br/>• `iam.user.deletion_canceled.v1`<br/>• `iam.user.anonymized.v1` | 1. `iam.user.anonymized.v1` (manutenção): remove todos os documentos do `userId`.<br/>2. Demais eventos: se o usuário já foi anonimizado, conclui sem gravar. Caso contrário, sanitiza o payload, calcula `expiresAt = occurredAt + PERSONAL_SECURITY_LOG_RETENTION_DAYS` (default `90` dias via `.env`) e insere por `_id = eventId`. |
+
+**Por que a chave não é o `aggregateId`.** Com uma fila por organização (ou por usuário), a remoção dos logs só roda depois dos eventos anteriores, e um log atrasado não reaparece. As checagens "organização não existe" e "usuário anonimizado" cobrem o reprocessamento de uma entrega `FAILED` antiga.
+
+**Exceção: `iam.user.anonymized.v1` no `OrganizationAuditLogProjector`.** O evento afeta logs de várias organizações, então não pode usar a chave de uma só. O risco é um log em andamento ler o nome antes da anonimização e gravá-lo depois da máscara. Guarda: depois de inserir, o handler consulta `IamFacade.getUserSummaryById(actorId)` de novo e, se `isAnonymized`, aplica a mesma máscara.
 
 ### 3.2. Queries (Read — MongoDB)
 
@@ -56,7 +62,7 @@
 - **`BillingFacadeContract.hasFeatureFlag({ organizationId, featureKey: 'audit_logs' })`:** validado na `FetchOrganizationAuditLogsQuery`.
 - **`BillingFacadeContract.getOrganizationAuditLogPolicy(organizationId)`:** consultado no `OrganizationAuditLogProjector` para saber se deve gravar (`enabled`) e por quantos dias (`retentionDays: number | 'unlimited'`).
 - **`TenancyFacadeContract.getOrganizationSummary(organizationId)`:** consultado no `OrganizationAuditLogProjector` para verificar `auditLogsEnabled: boolean`.
-- **`IamFacadeContract.getUserSummaryById(actorId)`:** consultado no `OrganizationAuditLogProjector` para desnormalizar `actorName` e `actorEmail`.
+- **`IamFacadeContract.getUserSummaryById(actorId)`:** consultado no `OrganizationAuditLogProjector` para desnormalizar `actorName` e `actorEmail`, e nos dois projectors para verificar `isAnonymized`. A verificação lê o PostgreSQL, nunca cache.
 
 ---
 
@@ -120,3 +126,10 @@ export interface PersonalSecurityAuditLogViewDocument {
 |---|---|---|---|---|
 | `GET` | `/organizations/:orgId/audit-logs` | `FetchOrganizationAuditLogsQuery` | `PoliciesGuard` (`read AuditLog`) + Feature Flag `audit_logs` | `200 OK` |
 | `GET` | `/me/security-logs` | `FetchMySecurityLogsQuery` | `JwtAuthGuard` | `200 OK` |
+
+---
+
+## 7. Perguntas abertas
+
+1. **`auditLogsEnabled` sem origem.** A INV-02 depende do campo, mas `Organization` não o tem no `tenancy` (ver [spec do tenancy](../tenancy/spec.md#7-perguntas-abertas), item 2). Bloqueia a T10.01.
+2. **`iam.user.updated.v1` é auditado?** O [catálogo](../../events/catalog.md) e a spec do `iam` listam o `audit` como consumidor, mas esta spec e o PRD não preveem o evento. Decidir antes da T10.01 e alinhar os documentos.

@@ -23,10 +23,10 @@ Ele opera de forma **100% reativa aos eventos de integração** dos demais módu
 
 | Capacidade / Fluxo | Referência de Mercado | Padrão Adotado no Boilerplate |
 |---|---|---|
-| **Pipeline Híbrido (Transacional Puro vs. Notificação de Usuário)** | Knock / Novu | **1. E-mails Transacionais Puros (Auth/Invite):** verificação de e-mail, OTP de MFA, reset de senha e convites vão direto pelo consumer idempotente via `MailGateway`, sem criar item no "sininho" in-app.<br/>**2. Notificações Multicanal de Usuário:** alertas de billing, segurança e equipe passam pelo `SendNotificationCommand`, gravando na Inbox In-App e enviando e-mail conforme a preferência do usuário. |
+| **Pipeline Híbrido (Transacional Puro vs. Notificação de Usuário)** | Knock / Novu | **1. E-mails Transacionais Puros (Auth/Invite):** verificação de e-mail, OTP de MFA, reset de senha e convites vão direto por um subscriber via `MailGateway`, sem criar item no "sininho" in-app.<br/>**2. Notificações Multicanal de Usuário:** alertas de billing, segurança e equipe passam pelo `SendNotificationCommand`, gravando na Inbox In-App e enviando e-mail conforme a preferência do usuário. |
 | **Preferências Opt-Out por Categoria** | GitHub / Linear / Knock | Categorias configuráveis (`SECURITY_ALERT`, `BILLING_ALERT`, `TEAM_ACTIVITY`) nascem habilitadas por padrão (`inApp: true`, `email: true`) sem exigir registro prévio no banco (*lazy persistence*). E-mails transacionais críticos de acesso à conta são obrigatórios e não podem ser desativados. |
 | **Internacionalização (i18n) Tardia na Inbox** | Knock / Novu | A `Notification` in-app armazena a chave semântica (`titleI18nKey`, `bodyI18nKey`) e as variáveis (`interpolationArgs`) em vez de texto estático. Assim, se o usuário mudar seu idioma de `pt-BR` para `en`, toda a sua Inbox é exibida no novo idioma. |
-| **Inbox de Alta Performance ("Sininho")** | Linear / GitHub | View desnormalizada no MongoDB (`user_notifications_views`) com contador `unreadCount` mantido atomicamente e suporte tanto a **marcar 1 como lida** quanto a **marcar todas como lidas** (`read-all`). |
+| **Inbox de Alta Performance ("Sininho")** | Linear / GitHub | View desnormalizada no MongoDB (`user_notifications_views`) com contador `unreadCount` recontado a cada mudança e suporte tanto a **marcar 1 como lida** quanto a **marcar todas como lidas** (`read-all`). |
 
 ---
 
@@ -34,7 +34,7 @@ Ele opera de forma **100% reativa aos eventos de integração** dos demais módu
 
 ### 3.1. Pipeline 1 — E-mails Transacionais Críticos (Obrigatórios, Apenas E-mail)
 
-Estes eventos disparam e-mail imediato via `MailGateway` (com idempotência garantida em `processed_events` — ADR-0008) e **não** criam registro na Inbox In-App:
+Estes eventos disparam e-mail imediato via `MailGateway` (entrega *at-least-once*, ver RF-01) e **não** criam registro na Inbox In-App:
 
 | Evento de Origem | Destinatário | Template i18n | Motivo de ser Apenas E-mail (Obrigatório) |
 |---|---|---|---|
@@ -76,10 +76,10 @@ Estes eventos acionam o `SendNotificationCommand` para destinatários identifica
 1. **Listagem e Badge (`GET /me/notifications`):**
    - O usuário autenticado abre a aplicação. O endpoint consulta `user_notifications_views` no MongoDB e retorna em `< 5ms` o `unreadCount` total e a lista de notificações paginada por cursor (aceitando filtro `?unreadOnly=true`), já com `title` e `body` traduzidos no idioma da requisição/usuário.
 2. **Marcar 1 como lida (`PATCH /me/notifications/:notificationId/read`):**
-   - Ao clicar em uma notificação, o frontend chama o endpoint. Se ela ainda não estava lida (`readAt === null`), define `readAt = now()`, emite `notifications.notification.read.v1` e decrementa `unreadCount` no MongoDB. (Operação idempotente: chamar novamente para uma notificação já lida retorna `204 No Content` sem decrementar duas vezes).
+   - Ao clicar em uma notificação, o frontend chama o endpoint. Se ela ainda não estava lida (`readAt === null`), define `readAt = now()`, emite `notifications.notification.read.v1` e a view do MongoDB é atualizada com o `unreadCount` recontado. (Operação idempotente: chamar novamente para uma notificação já lida retorna `204 No Content` sem alterar o contador).
 3. **Marcar todas como lidas (`POST /me/notifications/read-all`):**
    - O usuário clica em *"Marcar todas como lidas"* no topo do sininho.
-   - O `MarkAllNotificationsAsReadCommand` atualiza todas as notificações não lidas daquele `userId` (`readAt = now()`), emite `notifications.notifications.all_read.v1` e zera `unreadCount = 0` na view do MongoDB.
+   - O `MarkAllNotificationsAsReadCommand` atualiza todas as notificações não lidas daquele `userId` (`readAt = now()`), emite `notifications.notifications.all_read.v1` e a view do MongoDB passa a mostrar `unreadCount = 0`.
 
 ### J4 — Gestão de Preferências de Notificação e Limpeza LGPD
 1. **Consulta (`GET /me/notification-preferences`):**
@@ -87,14 +87,15 @@ Estes eventos acionam o `SendNotificationCommand` para destinatários identifica
 2. **Atualização (`PUT /me/notification-preferences`):**
    - O usuário pode desativar, por exemplo, e-mails de `TEAM_ACTIVITY` mantendo `inApp: true`.
 3. **Limpeza por Anonimização (`iam.user.anonymized.v1`):**
-   - Quando uma conta é anonimizada no `iam`, o subscriber `OnUserAnonymizedNotificationsSubscriber` remove todas as notificações e preferências daquele `userId` no PostgreSQL e apaga os documentos correspondentes em `user_notifications_views` no MongoDB.
+   - Quando uma conta é anonimizada no `iam`, o subscriber `OnUserAnonymizedNotificationsSubscriber` remove todas as notificações e preferências daquele `userId` no PostgreSQL, e o `NotificationsInboxProjector` apaga os documentos correspondentes em `user_notifications_views` e `user_notification_counters_views` no MongoDB.
 
 ---
 
 ## 5. Requisitos Funcionais (RF) e Regras de Negócio
 
 ### RF-01 — Idempotência de Envio de E-mails e Criação de Notificações
-- Como o Kafka garante entrega *at-least-once*, todo consumer do módulo `notifications` herda de `BaseSubscriber` (`processed_events` — ADR-0008). Um mesmo `eventId` jamais enviará dois e-mails iguais nem criará duas notificações duplicadas na Inbox.
+- **Notificações na Inbox nunca se duplicam:** a criação da `Notification` e a conclusão da entrega do evento acontecem no mesmo commit do PostgreSQL (ADR-0039).
+- **E-mails podem, raramente, sair repetidos (*at-least-once*):** o SMTP não permite identificar um reenvio. Se o sistema falhar entre o envio e o registro da conclusão, o e-mail é enviado de novo. O módulo prefere repetir a deixar de avisar.
 - Se todos os canais (`inApp: false` e `email: false`) estiverem desabilitados pelo usuário para uma categoria no `SendNotificationCommand`, o Command conclui com sucesso (`Right`) sem gravar notificação in-app e sem disparar e-mail.
 
 ### RF-02 — Isolamento de Propriedade da Notificação
@@ -107,7 +108,7 @@ Estes eventos acionam o `SendNotificationCommand` para destinatários identifica
 
 ## 6. Requisitos Não-Funcionais e Resiliência
 
-- **Resiliência no `MailGateway` (`@Resilient('mail')` — ADR-0005):** o adaptador `NodemailerAdapter` executa sob Bulkhead + Circuit Breaker + Retry com Exponential Backoff + Timeout. Caso o servidor SMTP caia por um período prolongado, a mensagem após esgotar as retentativas do consumer vai para a `.dlq` sem travar a fila de outros eventos.
+- **Resiliência no `MailGateway` (`@Resilient('mail')` — ADR-0005):** o adaptador `NodemailerAdapter` executa sob Bulkhead + Circuit Breaker + Retry com Exponential Backoff + Timeout. Caso o servidor SMTP caia por um período prolongado, a entrega é repetida com intervalos crescentes; ao esgotar as tentativas, fica marcada como `FAILED` e pode ser reprocessada com `pnpm events:redrive`, sem travar as entregas seguintes.
 - **Retenção de Notificações In-App (TTL no MongoDB):** documentos de notificações lidas em `user_notifications_views` possuem índice TTL de **90 dias** para manter a collection enxuta e rápida.
 
 ---

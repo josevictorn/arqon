@@ -11,7 +11,7 @@
 
 O módulo **`audit`** é a autoridade de **rastreabilidade, conformidade e trilha de segurança imutável** da plataforma SaaS.
 
-Por ser um sistema orientado a eventos (Outbox → Kafka), o `audit` opera como um **contexto 100% de leitura e projeção (*Read-Only / Append-Only Projection Context*)**: ele não possui comandos de escrita HTTP nem duplica dados no PostgreSQL. Em vez disso, o `AuditLogProjector` consome os eventos de integração de toda a plataforma, enriquece-os com os dados do ator e persiste os documentos imutáveis diretamente no MongoDB com índices otimizados para busca e retenção automática (TTL).
+Por ser um sistema orientado a eventos (Outbox → fila de entregas no PostgreSQL), o `audit` opera como um **contexto 100% de leitura e projeção (*Read-Only / Append-Only Projection Context*)**: ele não possui comandos de escrita HTTP nem duplica dados no PostgreSQL. Em vez disso, o `AuditLogProjector` consome os eventos de integração de toda a plataforma, enriquece-os com os dados do ator e persiste os documentos imutáveis diretamente no MongoDB com índices otimizados para busca e retenção automática (TTL).
 
 ### Fronteira do Contexto Delimitado (O que é vs. O que não é `audit`)
 - **É responsabilidade do `audit`:** consumir eventos críticos de `iam`, `tenancy` e `billing`, sanitizar quaisquer tokens/segredos de entrega, desnormalizar nome e e-mail do ator (`IamFacade`), manter duas visões separadas (**Auditoria da Organização** vs. **Histórico de Segurança Pessoal**), aplicar controle de acesso CASL + *feature flag* do plano (`BillingFacade.hasFeatureFlag('audit_logs')`) e anonimizar PII quando uma conta é anonimizada (`iam.user.anonymized.v1`).
@@ -104,7 +104,7 @@ Por ser um sistema orientado a eventos (Outbox → Kafka), o `audit` opera como 
 
 ### RF-02 — Imutabilidade e Idempotência por `_id = eventId`
 - Não existem endpoints nem comandos de `UPDATE` ou `DELETE` manual de logs de auditoria.
-- Todo documento usa o próprio `eventId` (UUIDv7 do envelope Kafka) como `_id` no MongoDB, garantindo idempotência natural (`$setOnInsert`) e ordenação cronológica exata no cursor.
+- Todo documento usa o próprio `eventId` (UUIDv7 do envelope do evento) como `_id` no MongoDB, garantindo idempotência natural (`$setOnInsert`) e ordenação cronológica exata no cursor.
 
 ### RF-03 — Sanitização Obrigatória de Segredos (`AuditLogSanitizer`)
 - Função pura de domínio/aplicação que remove qualquer propriedade da *denylist* (`password`, `passwordHash`, `refreshToken`, `verificationToken`, `resetToken`, `otpCode`, `inviteToken`, `secret`) antes de persistir o campo `metadata`.

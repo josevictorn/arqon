@@ -52,7 +52,8 @@ Termos do domínio e da arquitetura. Use **exatamente** estes nomes no código (
 | **Fila de entregas** | Tabela `event_deliveries` no Postgres, processada pelo worker (ADR-0039) |
 | **Fan-out** | Gravação de uma entrega por consumidor, na mesma transação do evento |
 | ***Lease*** | Prazo em que uma entrega fica reservada a um worker; vencido o prazo, ela volta a ficar disponível |
-| **Chave de ordenação** (`orderingKey`) | Valor que define a ordem das entregas de um consumidor; padrão `aggregateId`, e a chave do documento no `StateProjector` |
+| **Chave de ordenação** (`orderingKey`) | Valor que define a ordem das entregas de um consumidor; padrão `aggregateId`, e a chave do documento (ou do grupo de documentos) no `StateProjector` |
+| **Grupo de documentos** | Documentos de view que compartilham a mesma `orderingKey` (ex.: todos os membros de uma organização); cada documento pertence a um só grupo (ADR-0040) |
 | **`FAILED`** | Status da entrega que esgotou as tentativas ou teve erro não retentável; não segura as próximas da mesma chave |
 | **Redrive** | Devolver uma entrega `FAILED` para `PENDING` (`pnpm events:redrive`) |
 | **Facade** | Contrato síncrono entre módulos em `shared/contracts/facades`; só retorna DTOs primitivos |

@@ -210,7 +210,7 @@ Uma pessoa se cadastra uma única vez na plataforma (`User`) e, com essa mesma i
 | `POST /auth/refresh` | 30 req / min por IP | Permitir refresh normal sem abrir vetor de abuso |
 
 ### Segurança de Segredos em Eventos (Regra Crítica)
-- Senhas em texto puro, hashes Argon2id, segredos TOTP e `refreshTokens` **jamais** saem em logs (ver ADR-0013) nem em payloads do Kafka.
+- Senhas em texto puro, hashes Argon2id, segredos TOTP e `refreshTokens` **jamais** saem em logs (ver ADR-0013) nem em payloads de Integration Events.
 - Para os e-mails de verificação, reset de senha e OTP de MFA por e-mail: o evento publicado para o módulo `notifications` carrega o token/código de uso único (TTL curto), mas o módulo `audit` **não** persiste campos de código/token na trilha de auditoria.
 
 ---

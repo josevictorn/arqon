@@ -5,7 +5,7 @@
 - **Status:** ✅ Especificado
 - **PRD:** [`./prd.md`](./prd.md)
 - **Fase do roadmap:** F6 (**módulo de referência**: as skills e geradores são extraídos dele na T6.08)
-- **ADRs relevantes:** [0008](../../decisions/0008-idempotencia-de-consumers.md), [0009](../../decisions/0009-domain-events-e-unit-of-work.md), [0013](../../decisions/0013-estrategia-de-logging-canonical-logs-e-custo.md), [0014](../../decisions/0014-identificadores-uuidv7.md), [0015](../../decisions/0015-jwt-assimetrico-eddsa-ed25519.md)
+- **ADRs relevantes:** [0009](../../decisions/0009-domain-events-e-unit-of-work.md), [0013](../../decisions/0013-estrategia-de-logging-canonical-logs-e-custo.md), [0014](../../decisions/0014-identificadores-uuidv7.md), [0015](../../decisions/0015-jwt-assimetrico-eddsa-ed25519.md), [0039](../../decisions/0039-entrega-de-integration-events-por-fila-no-postgres.md)
 
 ---
 
@@ -110,9 +110,9 @@ Toda violação retorna `Left<DomainError>` com `code` e `i18nKey` traduzidos em
 
 ### 3.3. Read Models / Projectors (`src/modules/iam/infra/persistence/mongodb/projectors/` — [ADR-0038](../../decisions/0038-posicao-de-projectors-e-subscribers-e-assinatura-de-topicos.md))
 
-| Projector | Collection MongoDB | Eventos Consumidos | Comportamento Idempotente (`BaseProjector` — ADR-0008) |
-|---|---|---|---|
-| `UserProfileProjector` | `user_profile_views` | • `iam.user.registered.v1`<br/>• `iam.user.email_verified.v1`<br/>• `iam.user.updated.v1`<br/>• `iam.mfa.enabled.v1`<br/>• `iam.mfa.disabled.v1`<br/>• `iam.user.anonymized.v1` | • `registered`: insere view inicial (`emailVerified: false`, `mfaEnabled: false`).<br/>• `email_verified`: atualiza `emailVerified: true`.<br/>• `updated`: atualiza `name`, `locale`, `avatarUrl`.<br/>• `mfa.enabled` / `disabled`: atualiza `mfaEnabled`.<br/>• `anonymized`: transforma o documento em tombstone (`projectDelete`, só ids e estado de idempotência; [ADR-0036](../../decisions/0036-ordem-por-agregado-no-relay-e-nos-projectors.md)), nunca `deleteOne`; a query trata o tombstone como inexistente. |
+| Projector | Base | Collection MongoDB | Chave do documento / `orderingKey` | Fonte do estado | Eventos consumidos | Comportamento |
+|---|---|---|---|---|---|---|
+| `UserProfileProjector` | `StateProjector` | `user_profile_views` | `userId` (nos eventos `iam.mfa.*`, `[payload.userId]`) | Tabela `users`; `avatarUrl` é montada a partir de `avatarKey` | • `iam.user.registered.v1`<br/>• `iam.user.email_verified.v1`<br/>• `iam.user.updated.v1`<br/>• `iam.mfa.enabled.v1`<br/>• `iam.mfa.disabled.v1`<br/>• `iam.user.anonymized.v1` | Todo evento relê o usuário e substitui o documento. `emailVerified` e `mfaEnabled` derivam de `emailVerifiedAt` e `mfaTotpEnabledAt`. Se `anonymizedAt !== null`, o estado é `null` e o documento é apagado. |
 
 ---
 
@@ -144,7 +144,7 @@ Para validar a **INV-14** sem acoplamento entre módulos, o `RequestAccountDelet
 
 ### 4.3. Integration Events Publicados pelo `iam`
 
-| Tópico | Quando é emitido | Payload (Resumo) | Consumidores |
+| Evento | Quando é emitido | Payload (Resumo) | Consumidores |
 |---|---|---|---|
 | `iam.user.registered.v1` | `RegisterUserCommand` | `{ userId, name, email, locale }` | `iam` (`UserProfileProjector`), `audit` |
 | `iam.email_verification.requested.v1` | `RegisterUserCommand`, `ResendVerificationEmailCommand` | `{ userId, name, email, locale, verificationToken, expiresAt }` | `notifications` (e-mail de verificação) |
@@ -156,10 +156,10 @@ Para validar a **INV-14** sem acoplamento entre módulos, o `RequestAccountDelet
 | `iam.mfa.disabled.v1` | `DisableMfaCommand` | `{ userId, disabledAt }` | `iam` (`UserProfileProjector`), `notifications` (alerta de segurança), `audit` |
 | `iam.password.reset_requested.v1` | `RequestPasswordResetCommand` | `{ userId, name, email, locale, resetToken, expiresAt }` | `notifications` (e-mail de reset), `audit` *(sem persistir `resetToken`)* |
 | `iam.password.changed.v1` | `ResetPasswordCommand`, `ChangePasswordCommand` | `{ userId, changeType: 'RESET' \| 'AUTHENTICATED_CHANGE' }` | `notifications` (alerta de senha alterada), `audit` |
-| `iam.user.updated.v1` | `UpdateUserProfileCommand` | `{ userId, name, avatarUrl, locale }` | `iam` (`UserProfileProjector`), `tenancy` (`OrganizationMembersProjector`), `audit` |
+| `iam.user.updated.v1` | `UpdateUserProfileCommand` | `{ userId, name, avatarUrl, locale }` | `iam` (`UserProfileProjector`), `tenancy` (`MemberProfilesProjector`), `audit` |
 | `iam.user.deletion_requested.v1` | `RequestAccountDeletionCommand` | `{ userId, name, email, locale, deletionScheduledFor }` | `notifications` (e-mail de agendamento de exclusão), `audit` |
 | `iam.user.deletion_canceled.v1` | `CancelAccountDeletionCommand` | `{ userId, name, email, locale, canceledAt }` | `notifications` (e-mail confirmando restauração), `audit` |
-| `iam.user.anonymized.v1` | `AnonymizeExpiredAccountsCommand` | `{ userId, anonymizedAt }` | `iam` (`UserProfileProjector`), `tenancy` (remove memberships), `notifications` (limpa inbox/prefs), `audit` |
+| `iam.user.anonymized.v1` | `AnonymizeExpiredAccountsCommand` | `{ userId, anonymizedAt }` | `iam` (`UserProfileProjector`), `tenancy` (remove memberships + `MemberProfilesProjector`), `notifications` (limpa inbox/prefs + `NotificationsInboxProjector`), `audit` |
 
 ---
 
@@ -237,7 +237,6 @@ export interface UserProfileViewDocument {
   locale: 'en' | 'pt-BR'
   emailVerified: boolean
   mfaEnabled: boolean
-  lastProcessedEventVersion: number
   createdAt: Date
   updatedAt: Date
 }
