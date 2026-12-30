@@ -6,7 +6,7 @@ Para garantir **alta escalabilidade real** e **retirar 100% da carga de leitura 
 
 Os Integration Events vão da escrita aos consumidores por uma **fila de entregas no próprio PostgreSQL** ([ADR-0039](../decisions/0039-entrega-de-integration-events-por-fila-no-postgres.md)), sem broker.
 
-> **Estado da implementação:** o Outbox, a fila, o worker e as bases `StateProjector` e `AppendProjector` já existem. O projector de grupo e os handlers de manutenção entram na T4.13b do [ROADMAP](../roadmap/ROADMAP.md) e estão marcados com "a implementar na T4.13b".
+> **Estado da implementação:** o Outbox, a fila, o worker e as bases de projector já existem. Falta o e2e do pipeline completo (T4.14 do [ROADMAP](../roadmap/ROADMAP.md)).
 
 ## 5.1. Divisão de Responsabilidades: PostgreSQL (Write) vs. MongoDB (Read)
 
@@ -91,11 +91,12 @@ export interface BillingOverviewReadModel {
 }
 ```
 
-O projector fica em `infra/persistence/mongodb/projectors/` do módulo dono da view, declara os eventos que consome por decorator ([ADR-0038](../decisions/0038-posicao-de-projectors-e-subscribers-e-assinatura-de-topicos.md)) e estende uma de duas bases de `src/shared/infra/messaging/projection/` ([ADR-0039, item 7](../decisions/0039-entrega-de-integration-events-por-fila-no-postgres.md#decisão)):
+O projector fica em `infra/persistence/mongodb/projectors/` do módulo dono da view, declara os eventos que consome por decorator ([ADR-0038](../decisions/0038-posicao-de-projectors-e-subscribers-e-assinatura-de-topicos.md)) e estende uma de três bases de `src/shared/infra/messaging/projection/` ([ADR-0039, item 7](../decisions/0039-entrega-de-integration-events-por-fila-no-postgres.md#decisão)):
 
 | Base | Use para | Escrita no MongoDB | Por que é idempotente |
 | :--- | :--- | :--- | :--- |
 | `StateProjector` | View que mostra o **estado atual** | `replaceOne` com upsert, ou `deleteOne` se o registro sumiu | Relê o estado: repetir ou trocar a ordem dos eventos termina no mesmo documento |
+| `GroupStateProjector` | View em que um evento afeta **vários documentos** de um grupo | O mesmo, para alguns ids ou o grupo inteiro, em lotes | Igual ao `StateProjector`; todo filtro inclui o grupo |
 | `AppendProjector` | **Log** (uma linha por evento) | `updateOne({ _id: eventId }, { $setOnInsert }, { upsert: true })` | O `_id` é o `eventId`: a segunda gravação não altera nada |
 
 O evento só avisa **que** algo mudou. Nunca aplique `$inc` ou `$set` parcial derivado do payload: uma entrega repetida contaria duas vezes.
@@ -134,12 +135,16 @@ export class BillingOverviewProjector extends StateProjector<BillingOverviewView
 - **Uma view, um projector:** o `replaceOne` substitui o documento inteiro. Um projector pode ser dono de mais de uma view, se todas usarem a mesma chave.
 - A escrita no MongoDB acontece durante a transação da entrega, mas não faz parte dela. Se o commit falhar depois do `replaceOne`, a entrega volta e o documento é relido e regravado.
 
-### Eventos que afetam vários documentos ([ADR-0040](../decisions/0040-projector-com-varios-documentos-por-evento.md), a implementar na T4.13b)
+### `GroupStateProjector`: eventos que afetam vários documentos ([ADR-0040](../decisions/0040-projector-com-varios-documentos-por-evento.md))
+
+Código: [group-state-projector.ts](../../src/shared/infra/messaging/projection/group-state-projector.ts).
 
 Marcar todas as notificações como lidas ou renomear uma organização afeta muitos documentos com uma só entrega. Nesse caso, a `orderingKey` é a chave do **grupo** dono dos documentos (`organizationId`, `recipientUserId`):
 
 - Cada documento pertence a um único grupo e guarda o campo dele. Todos os handlers que o gravam usam essa chave, então duas entregas nunca gravam o mesmo documento em paralelo.
-- O handler informa o que reler: alguns ids ou o grupo inteiro. A base substitui os documentos que existem no PostgreSQL e apaga os que sumiram. Grupos grandes são relidos em lotes.
+- O handler informa o que reler: alguns ids (`refreshDocuments`) ou o grupo inteiro (`refreshGroup`). A base substitui os documentos que existem no PostgreSQL e apaga os que sumiram. Grupos grandes são relidos em lotes.
+- `refreshGroup` lê páginas ordenadas por `_id` e apaga, em cada intervalo, o que não veio. A ordem precisa ser a binária do MongoDB: `uuid` já a tem, `text` precisa de `COLLATE "C"`. Página fora de ordem lança erro.
+- `removeGroup` apaga o grupo sem reler o PostgreSQL. Use só quando o próprio evento diz que nada pode sobrar (ex.: usuário anonimizado).
 - Dado que muda por outra chave não é copiado para dentro do grupo: vai para uma view própria, e a query combina as duas. Ex.: `member_profile_views`, por `userId`, no `tenancy`.
 - **Custo:** as entregas de um grupo andam em fila, e uma entrega em backoff segura as seguintes. Não emita um evento por documento para contornar isso.
 
@@ -161,7 +166,7 @@ export class PersonalSecurityAuditLogProjector extends AppendProjector<SecurityA
 }
 ```
 
-Um `AppendProjector` também pode ter handlers de **manutenção** (a implementar na T4.13b), que apagam ou mascaram logs já gravados (ex.: `iam.user.anonymized.v1` no `audit`). Eles são idempotentes e usam valores fixos ou relidos, nunca deltas. Se a chave da manutenção diferir da chave dos logs, a spec do módulo descreve a guarda ([ADR-0040](../decisions/0040-projector-com-varios-documentos-por-evento.md)).
+Um `AppendProjector` também pode ter handlers de **manutenção**, que apagam (`erase`) ou mascaram (`mask`) logs já gravados (ex.: `iam.user.anonymized.v1` no `audit`). Eles são idempotentes e usam valores fixos ou relidos, nunca deltas. Se a chave da manutenção diferir da chave dos logs, a spec do módulo descreve a guarda ([ADR-0040](../decisions/0040-projector-com-varios-documentos-por-evento.md)).
 
 ## 5.4. Tratamento de Consistência Eventual (`Read-Your-Own-Writes`)
 

@@ -40,8 +40,9 @@ Termos do domínio e da arquitetura. Use **exatamente** estes nomes no código (
 | **Command** | Use case de escrita (Postgres + Outbox); retorna `Either` |
 | **Query** | Use case de leitura (MongoDB/Redis); nunca instancia entidades |
 | **Read Model / View** | Documento desnormalizado no MongoDB no formato pronto para a UI |
-| **Projector** | Consumidor que atualiza Read Models a partir de Integration Events, idempotente por construção (`StateProjector` ou `AppendProjector`) |
+| **Projector** | Consumidor que atualiza Read Models a partir de Integration Events, idempotente por construção (`StateProjector`, `GroupStateProjector` ou `AppendProjector`) |
 | **`StateProjector`** | Base de projector de view: relê o estado da chave no PostgreSQL e substitui (ou apaga) o documento |
+| **`GroupStateProjector`** | Base de projector de view em que um evento afeta vários documentos: relê alguns ids ou o grupo inteiro, com a chave do grupo como `orderingKey` |
 | **`AppendProjector`** | Base de projector de log: insere um documento por evento, com `_id = eventId` |
 | **Subscriber** | Handler de evento que executa regra de negócio (não é projeção); sem classe base, com efeitos no Postgres só via `UnitOfWork` |
 | **Domain Event** | Evento intra-módulo, em memória, dentro da transação |
@@ -52,7 +53,7 @@ Termos do domínio e da arquitetura. Use **exatamente** estes nomes no código (
 | **Fila de entregas** | Tabela `event_deliveries` no Postgres, processada pelo worker (ADR-0039) |
 | **Fan-out** | Gravação de uma entrega por consumidor, na mesma transação do evento |
 | ***Lease*** | Prazo em que uma entrega fica reservada a um worker; vencido o prazo, ela volta a ficar disponível |
-| **Chave de ordenação** (`orderingKey`) | Valor que define a ordem das entregas de um consumidor; padrão `aggregateId`, e a chave do documento (ou do grupo de documentos) no `StateProjector` |
+| **Chave de ordenação** (`orderingKey`) | Valor que define a ordem das entregas de um consumidor; padrão `aggregateId`, e a chave do documento no `StateProjector` ou do grupo no `GroupStateProjector` |
 | **Grupo de documentos** | Documentos de view que compartilham a mesma `orderingKey` (ex.: todos os membros de uma organização); cada documento pertence a um só grupo (ADR-0040) |
 | **`FAILED`** | Status da entrega que esgotou as tentativas ou teve erro não retentável; não segura as próximas da mesma chave |
 | **Redrive** | Devolver uma entrega `FAILED` para `PENDING` (`pnpm events:redrive`) |
