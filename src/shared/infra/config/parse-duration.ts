@@ -1,9 +1,10 @@
-/** Milliseconds, or an integer with a unit: `"500ms"`, `"30s"`, `"1m"`, `"1h"`. */
-export type Duration = number | `${number}${"ms" | "s" | "m" | "h"}`;
+/** Milliseconds, or an integer with a unit: `"500ms"`, `"30s"`, `"1m"`, `"1h"`, `"7d"`. */
+export type Duration = number | `${number}${"ms" | "s" | "m" | "h" | "d"}`;
 
-const DURATION_PATTERN = /^(?<amount>\d+)(?<unit>ms|s|m|h)$/u;
+const DURATION_PATTERN = /^(?<amount>\d+)(?<unit>ms|s|m|h|d)$/u;
 
 const MS_PER_UNIT: ReadonlyMap<string, number> = new Map([
+  ["d", 86_400_000],
   ["h", 3_600_000],
   ["m", 60_000],
   ["ms", 1],
@@ -18,7 +19,7 @@ export const parseDuration = (duration: Duration): number => {
   const ms = typeof duration === "number" ? duration : millisecondsOf(duration);
   if (!Number.isSafeInteger(ms) || ms <= 0) {
     throw new RangeError(
-      `Invalid duration ${JSON.stringify(duration)}: expected a positive integer of ms or "<n>ms|s|m|h".`
+      `Invalid duration ${JSON.stringify(duration)}: expected a positive integer of ms or "<n>ms|s|m|h|d".`
     );
   }
   return ms;

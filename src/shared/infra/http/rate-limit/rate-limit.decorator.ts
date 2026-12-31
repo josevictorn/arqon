@@ -1,7 +1,10 @@
 import { applyDecorators, SetMetadata } from "@nestjs/common";
 import { SkipThrottle, Throttle } from "@nestjs/throttler";
 import { assertPositiveInteger } from "@/shared/infra/cache/redis-key-utils";
-import { type Duration, parseDuration } from "./parse-duration";
+import {
+  type Duration,
+  parseDuration,
+} from "@/shared/infra/config/parse-duration";
 
 /** Global limit, overridable per route with `@RateLimit`. */
 export const DEFAULT_THROTTLER = "default";

@@ -3,6 +3,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { generateJwtEnv } from "@/test/support/jwt-keys";
 import { generateMfaEncryptionKey } from "@/test/support/mfa-encryption-key";
 
 // Vitest runs from the repository root (where vitest.config.mts lives).
@@ -10,6 +11,7 @@ const ROOT = process.cwd();
 const SWC = resolve(ROOT, "node_modules/.bin/swc");
 
 const VALID_ENV = {
+  ...generateJwtEnv(),
   APP_NAME: "Acme Cloud",
   APP_SLUG: "acme-cloud",
   CORS_ORIGINS: "http://localhost:5173",

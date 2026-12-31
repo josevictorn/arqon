@@ -129,7 +129,7 @@ flowchart LR
 | ID | Task | Depende de | ADRs | Status |
 |---|---|---|---|---|
 | [T5.01a](./tasks/T5.01a-password-hasher-and-cipher.md) | Hash de senha (`Argon2Hasher`) e cifra simétrica (`AesGcmCipher`) | F3 | 0010, 0015 | ✅ |
-| [T5.01b](./tasks/T5.01b-jwt-encrypter.md) | `JwtEncrypter`: access token EdDSA (Ed25519) com rotação de chaves | T5.01a | 0014, 0015 | 📝 |
+| [T5.01b](./tasks/T5.01b-jwt-encrypter.md) | `JwtEncrypter`: access token EdDSA (Ed25519) com rotação de chaves | T5.01a | 0014, 0015 | ✅ |
 | [T5.02](./tasks/T5.02-s3-storage.md) | `S3StorageAdapter`, URLs pré-assinadas e `FakeStorage` | T3.10 | 0005, 0011, 0021, 0035 | 📝 |
 | [T5.03a](./tasks/T5.03a-mail-gateway-smtp.md) | `MailGateway`, adapter SMTP (`nodemailer`) e `FakeMail` | T5.02 | 0005, 0035, 0044 | 📝 |
 | [T5.03b](./tasks/T5.03b-mail-templates-i18n.md) | Templates de e-mail transacionais em `en` e `pt-BR` | T5.03a, T3.03 | 0044 | 📝 |

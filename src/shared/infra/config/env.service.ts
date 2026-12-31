@@ -14,6 +14,9 @@ export class EnvService {
     this.env = Object.freeze({
       ...env,
       CORS_ORIGINS: Object.freeze([...env.CORS_ORIGINS]),
+      JWT_PREVIOUS_PUBLIC_KEYS: Object.freeze([
+        ...env.JWT_PREVIOUS_PUBLIC_KEYS,
+      ]),
     });
   }
 

@@ -1,4 +1,11 @@
+import type { KeyObject } from "node:crypto";
 import { z } from "zod";
+import {
+  isKeyPair,
+  parseEd25519PrivateKey,
+  parseEd25519PublicKey,
+} from "./ed25519-keys";
+import { type Duration, parseDuration } from "./parse-duration";
 
 export const NODE_ENVS = ["development", "test", "production"] as const;
 export const LOG_LEVELS = [
@@ -57,6 +64,17 @@ const AES_256_KEY_PATTERN = /^[0-9a-f]{64}$/iu;
 /** The boot stops with it, so it says how to fix an `.env` older than the key. */
 const MFA_ENCRYPTION_KEY_MESSAGE =
   "Expected 64 hex characters (32 bytes); generate it with the command in .env.example";
+/** No `:` nor `,`: they separate the entries of `JWT_PREVIOUS_PUBLIC_KEYS`. */
+const JWT_KEY_ID_PATTERN = /^[\w.-]+$/u;
+const JWT_KEYS_HINT = "generate the JWT keys with the command in .env.example";
+const JWT_KEY_ID_MESSAGE = `Expected letters, digits, ".", "_" or "-"; ${JWT_KEYS_HINT}`;
+const JWT_PRIVATE_KEY_MESSAGE = `Expected an Ed25519 private key (PKCS#8 PEM in base64); ${JWT_KEYS_HINT}`;
+const JWT_PUBLIC_KEY_MESSAGE = `Expected an Ed25519 public key (SPKI PEM in base64); ${JWT_KEYS_HINT}`;
+const JWT_PREVIOUS_PUBLIC_KEYS_MESSAGE =
+  "Expected <kid>:<key>, with an Ed25519 public key (SPKI PEM in base64)";
+const DURATION_MESSAGE =
+  'Expected a duration of whole seconds, such as "15m" or "7d"';
+const MS_PER_SECOND = 1000;
 const HTTP_PROTOCOL = /^https?$/u;
 const POSTGRES_PROTOCOL = /^postgres(?:ql)?$/u;
 const REDIS_PROTOCOL = /^rediss?$/u;
@@ -79,6 +97,60 @@ const commaSeparated = <T extends z.ZodType<unknown, string>>(item: T) =>
         .filter((entry) => entry.length > 0)
     )
     .pipe(z.array(item));
+
+/** `"15m"` → 900: a duration with a unit, in seconds. */
+const durationInSeconds = z.string().transform((value, context) => {
+  try {
+    const seconds = parseDuration(value as Duration) / MS_PER_SECOND;
+    if (Number.isInteger(seconds)) {
+      return seconds;
+    }
+  } catch {
+    // Reported below: the `RangeError` carries the received value.
+  }
+  context.addIssue({ code: "custom", message: DURATION_MESSAGE });
+  return z.NEVER;
+});
+
+/** A key of the env as a `KeyObject`, which never prints its material. */
+const ed25519Key = (
+  parse: (encoded: string) => KeyObject | undefined,
+  message: string
+) =>
+  z.string({ error: message }).transform((encoded, context) => {
+    const key = parse(encoded);
+    if (key === undefined) {
+      context.addIssue({ code: "custom", message });
+      return z.NEVER;
+    }
+    return key;
+  });
+
+const jwtKeyIdSchema = z
+  .string({ error: JWT_KEY_ID_MESSAGE })
+  .regex(JWT_KEY_ID_PATTERN, { error: JWT_KEY_ID_MESSAGE });
+const jwtPublicKeySchema = ed25519Key(
+  parseEd25519PublicKey,
+  JWT_PUBLIC_KEY_MESSAGE
+);
+
+/** `"<kid>:<public key>"`. */
+const previousPublicKeySchema = z.string().transform((entry, context) => {
+  const [keyId = "", encoded = "", ...rest] = entry.split(":");
+  const publicKey = parseEd25519PublicKey(encoded);
+  if (
+    rest.length > 0 ||
+    !JWT_KEY_ID_PATTERN.test(keyId) ||
+    publicKey === undefined
+  ) {
+    context.addIssue({
+      code: "custom",
+      message: JWT_PREVIOUS_PUBLIC_KEYS_MESSAGE,
+    });
+    return z.NEVER;
+  }
+  return { keyId, publicKey };
+});
 
 export const envSchema = z
   .object({
@@ -122,6 +194,21 @@ export const envSchema = z
       .int()
       .positive()
       .default(DEFAULT_HEALTH_CHECK_TIMEOUT_MS),
+    /** Lifetime of the access token, in seconds once parsed (ADR-0015). */
+    JWT_ACCESS_EXPIRES_IN: durationInSeconds.prefault("15m"),
+    /** `kid` of the active key pair. */
+    JWT_KEY_ID: jwtKeyIdSchema,
+    /** Keys that only verify, during a rotation: `kid:key,kid:key`. */
+    JWT_PREVIOUS_PUBLIC_KEYS: commaSeparated(previousPublicKeySchema).default(
+      []
+    ),
+    JWT_PRIVATE_KEY: ed25519Key(
+      parseEd25519PrivateKey,
+      JWT_PRIVATE_KEY_MESSAGE
+    ),
+    JWT_PUBLIC_KEY: jwtPublicKeySchema,
+    /** Lifetime of the refresh token, in seconds once parsed (ADR-0015). */
+    JWT_REFRESH_EXPIRES_IN: durationInSeconds.prefault("7d"),
     LOG_LEVEL: z.enum(LOG_LEVELS).optional(),
     LOG_READ_SAMPLE_RATE: z.coerce.number().min(0).max(1).default(1),
     LOG_SLOW_THRESHOLD_MS: z.coerce
@@ -194,6 +281,26 @@ export const envSchema = z
       .min(1)
       .max(MAX_PORT)
       .default(DEFAULT_WORKER_PORT),
+  })
+  .superRefine((env, context) => {
+    if (!isKeyPair(env.JWT_PRIVATE_KEY, env.JWT_PUBLIC_KEY)) {
+      context.addIssue({
+        code: "custom",
+        message: "Does not match JWT_PRIVATE_KEY",
+        path: ["JWT_PUBLIC_KEY"],
+      });
+    }
+    const keyIds = [
+      env.JWT_KEY_ID,
+      ...env.JWT_PREVIOUS_PUBLIC_KEYS.map(({ keyId }) => keyId),
+    ];
+    if (new Set(keyIds).size !== keyIds.length) {
+      context.addIssue({
+        code: "custom",
+        message: "Repeats a key id, or lists the one in JWT_KEY_ID",
+        path: ["JWT_PREVIOUS_PUBLIC_KEYS"],
+      });
+    }
   })
   .transform(
     ({

@@ -1,12 +1,14 @@
 import { Injectable, Module } from "@nestjs/common";
 import { Test } from "@nestjs/testing";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { generateJwtEnv } from "@/test/support/jwt-keys";
 import { generateMfaEncryptionKey } from "@/test/support/mfa-encryption-key";
 import { EnvModule } from "./env.module";
 import { EnvService } from "./env.service";
 import { InvalidEnvError } from "./load-env";
 
 const VALID = {
+  ...generateJwtEnv(),
   APP_NAME: "Acme Cloud",
   APP_SLUG: "acme-cloud",
   CORS_ORIGINS: "http://a.test,http://b.test",
