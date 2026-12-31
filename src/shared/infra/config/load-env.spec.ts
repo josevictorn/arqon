@@ -1,8 +1,10 @@
+import { generateKeyPairSync, KeyObject } from "node:crypto";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { parseEnv as parseDotEnv } from "node:util";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { encodeKeyPair, generateJwtEnv } from "@/test/support/jwt-keys";
 import { generateMfaEncryptionKey } from "@/test/support/mfa-encryption-key";
 import {
   ENV_INVALID_EVENT,
@@ -19,9 +21,15 @@ const ENV_EXAMPLE_FILE = parseDotEnv(
   readFileSync(resolve(process.cwd(), ".env.example"), "utf8")
 );
 const MFA_ENCRYPTION_KEY = generateMfaEncryptionKey();
+const JWT_ENV = generateJwtEnv();
+const OTHER_JWT_ENV = generateJwtEnv();
+const RSA_KEYS = encodeKeyPair(
+  generateKeyPairSync("rsa", { modulusLength: 2048 })
+);
 /** `.env.example` with the secrets that `pnpm init:project` generates. */
 const ENV_EXAMPLE: NodeJS.ProcessEnv = {
   ...ENV_EXAMPLE_FILE,
+  ...JWT_ENV,
   MFA_ENCRYPTION_KEY,
 };
 
@@ -33,6 +41,7 @@ const exampleSlug = ENV_EXAMPLE.APP_SLUG ?? "";
 const CAPITALIZED_SLUG = `${exampleSlug.charAt(0).toUpperCase()}${exampleSlug.slice(1)}`;
 
 const VALID: NodeJS.ProcessEnv = {
+  ...JWT_ENV,
   APP_NAME: "Acme Cloud",
   APP_SLUG: "acme-cloud",
   CORS_ORIGINS: "http://localhost:5173",
@@ -61,6 +70,9 @@ describe("parseEnv", () => {
       EVENT_WORKER_CONCURRENCY: 4,
       EVENT_WORKER_POLL_INTERVAL_MS: 5000,
       HEALTH_CHECK_TIMEOUT_MS: 1000,
+      JWT_ACCESS_EXPIRES_IN: 900,
+      JWT_PREVIOUS_PUBLIC_KEYS: [],
+      JWT_REFRESH_EXPIRES_IN: 604_800,
       LOG_LEVEL: "info",
       LOG_READ_SAMPLE_RATE: 1,
       LOG_SLOW_THRESHOLD_MS: 500,
@@ -110,6 +122,23 @@ describe("parseEnv", () => {
     ["MFA_ENCRYPTION_KEY", MFA_ENCRYPTION_KEY.slice(1)],
     ["MFA_ENCRYPTION_KEY", `${MFA_ENCRYPTION_KEY}0`],
     ["MFA_ENCRYPTION_KEY", `${MFA_ENCRYPTION_KEY.slice(1)}z`],
+    ["JWT_KEY_ID", "with:colon"],
+    ["JWT_PRIVATE_KEY", RSA_KEYS.JWT_PRIVATE_KEY],
+    ["JWT_PRIVATE_KEY", JWT_ENV.JWT_PUBLIC_KEY],
+    ["JWT_PUBLIC_KEY", RSA_KEYS.JWT_PUBLIC_KEY],
+    ["JWT_PUBLIC_KEY", JWT_ENV.JWT_PRIVATE_KEY],
+    ["JWT_PUBLIC_KEY", OTHER_JWT_ENV.JWT_PUBLIC_KEY],
+    ["JWT_PREVIOUS_PUBLIC_KEYS", OTHER_JWT_ENV.JWT_PUBLIC_KEY],
+    ["JWT_PREVIOUS_PUBLIC_KEYS", `old:${RSA_KEYS.JWT_PUBLIC_KEY}`],
+    ["JWT_PREVIOUS_PUBLIC_KEYS", `old:${JWT_ENV.JWT_PRIVATE_KEY}`],
+    ["JWT_PREVIOUS_PUBLIC_KEYS", `a:b:${OTHER_JWT_ENV.JWT_PUBLIC_KEY}`],
+    [
+      "JWT_PREVIOUS_PUBLIC_KEYS",
+      `${JWT_ENV.JWT_KEY_ID}:${OTHER_JWT_ENV.JWT_PUBLIC_KEY}`,
+    ],
+    ["JWT_ACCESS_EXPIRES_IN", "900"],
+    ["JWT_ACCESS_EXPIRES_IN", "1500ms"],
+    ["JWT_REFRESH_EXPIRES_IN", "1week"],
   ])("rejects %s=%s naming the key, never the value", (key, value) => {
     const issues = issuesOf({ ...ENV_EXAMPLE, [key]: value });
 
@@ -125,6 +154,9 @@ describe("parseEnv", () => {
       "APP_SLUG",
       "CORS_ORIGINS",
       "DATABASE_URL",
+      "JWT_KEY_ID",
+      "JWT_PRIVATE_KEY",
+      "JWT_PUBLIC_KEY",
       "MFA_ENCRYPTION_KEY",
       "MONGODB_URI",
       "OTEL_EXPORTER_OTLP_ENDPOINT",
@@ -141,6 +173,32 @@ describe("parseEnv", () => {
         key: "MFA_ENCRYPTION_KEY",
         message: expect.stringContaining("command in .env.example"),
       },
+    ]);
+  });
+
+  it.each(["JWT_KEY_ID", "JWT_PRIVATE_KEY", "JWT_PUBLIC_KEY"])(
+    "says how to generate a missing or empty %s",
+    (key) => {
+      for (const value of [undefined, ENV_EXAMPLE_FILE[key]]) {
+        expect(issuesOf({ ...VALID, [key]: value })).toEqual([
+          {
+            key,
+            message: expect.stringContaining("command in .env.example"),
+          },
+        ]);
+      }
+    }
+  );
+
+  it("reads the previous public keys with their ids", () => {
+    const result = parseEnv({
+      ...VALID,
+      JWT_PREVIOUS_PUBLIC_KEYS: `${OTHER_JWT_ENV.JWT_KEY_ID}:${OTHER_JWT_ENV.JWT_PUBLIC_KEY}, old:${JWT_ENV.JWT_PUBLIC_KEY}`,
+    });
+
+    expect(result.isRight() && result.value.JWT_PREVIOUS_PUBLIC_KEYS).toEqual([
+      { keyId: OTHER_JWT_ENV.JWT_KEY_ID, publicKey: expect.any(KeyObject) },
+      { keyId: "old", publicKey: expect.any(KeyObject) },
     ]);
   });
 
@@ -171,6 +229,12 @@ describe("parseEnv", () => {
       EVENT_WORKER_CONCURRENCY: 4,
       EVENT_WORKER_POLL_INTERVAL_MS: 5000,
       HEALTH_CHECK_TIMEOUT_MS: 1000,
+      JWT_ACCESS_EXPIRES_IN: 900,
+      JWT_KEY_ID: JWT_ENV.JWT_KEY_ID,
+      JWT_PREVIOUS_PUBLIC_KEYS: [],
+      JWT_PRIVATE_KEY: expect.any(KeyObject),
+      JWT_PUBLIC_KEY: expect.any(KeyObject),
+      JWT_REFRESH_EXPIRES_IN: 604_800,
       LOG_LEVEL: "info",
       LOG_READ_SAMPLE_RATE: 1,
       LOG_SLOW_THRESHOLD_MS: 500,

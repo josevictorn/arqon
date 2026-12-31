@@ -3,6 +3,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { generateJwtEnv } from "@/test/support/jwt-keys";
 import { generateMfaEncryptionKey } from "@/test/support/mfa-encryption-key";
 
 // Vitest runs from the repository root (where vitest.config.mts lives).
@@ -11,9 +12,11 @@ const SWC = resolve(ROOT, "node_modules/.bin/swc");
 
 const SECRET = "mysql://admin:t301-s3cr3t@db.internal/acme";
 
+const OTHER_KEYS = generateJwtEnv();
 const SHORT_KEY = generateMfaEncryptionKey().slice(2);
 
 const VALID_ENV = {
+  ...generateJwtEnv(),
   APP_NAME: "Acme Cloud",
   APP_SLUG: "acme-cloud",
   CORS_ORIGINS: "http://localhost:5173",
@@ -96,6 +99,30 @@ describe("bootstrap with an invalid env", () => {
     expect(JSON.parse(result.stderr)).toMatchObject({
       event: "app.bootstrap.env_invalid",
       issues: [{ key: "MFA_ENCRYPTION_KEY" }],
+    });
+  });
+
+  it.each([
+    ["a key that is not Ed25519", "JWT_PRIVATE_KEY", SHORT_KEY],
+    ["a mismatched pair", "JWT_PUBLIC_KEY", OTHER_KEYS.JWT_PUBLIC_KEY],
+  ])("does not start with %s", (_, key, value) => {
+    const result = spawnSync(process.execPath, ["main.js"], {
+      cwd: buildDir,
+      encoding: "utf8",
+      env: {
+        ...VALID_ENV,
+        [key]: value,
+        NODE_PATH: resolve(ROOT, "node_modules"),
+      },
+      timeout: 10_000,
+    });
+
+    expect(result.status).toBe(1);
+    expect(result.stderr).not.toContain(value);
+    expect(result.stderr).not.toContain(VALID_ENV.JWT_PRIVATE_KEY);
+    expect(JSON.parse(result.stderr)).toMatchObject({
+      event: "app.bootstrap.env_invalid",
+      issues: [{ key }],
     });
   });
 });

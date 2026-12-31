@@ -11,6 +11,12 @@
 - **JWT** (ver [ADR-0015](../decisions/0015-jwt-assimetrico-eddsa-ed25519.md)):
   - `accessToken`: Curta duração (15 min), assinado com chave assimétrica **EdDSA (`Ed25519`)** via `jose` com `kid` no header, contendo `{ sub: userId, sid: sessionId, mfa: boolean }`.
   - `refreshToken`: Longa duração (7 dias), token opaco aleatório armazenado com hash SHA-256 vinculado à `Session`/dispositivo, utilizando **Refresh Token Rotation** (invalidar toda a família de tokens em caso de reuso suspeito).
+  - **Rotação da chave do `accessToken`** (T5.01b), sem derrubar quem está logado. Cada passo é um deploy, concluído em todas as instâncias antes do seguinte:
+    1. Gere um par e um `JWT_KEY_ID` novos com o comando do `.env.example`. Nunca reutilize um `kid`.
+    2. **Anuncie a chave nova:** acrescente `<kid novo>:<chave pública nova>` a `JWT_PREVIOUS_PUBLIC_KEYS`. O par ativo não muda. Com uma só instância, este passo é dispensável.
+    3. **Troque a chave ativa:** ponha o par novo em `JWT_KEY_ID`, `JWT_PRIVATE_KEY` e `JWT_PUBLIC_KEY`, e deixe em `JWT_PREVIOUS_PUBLIC_KEYS` só `<kid antigo>:<chave pública antiga>`. O boot falha se o `kid` ativo continuar na lista.
+    4. **Aposente a antiga:** passado o `JWT_ACCESS_EXPIRES_IN` (15 min) depois do passo 3, esvazie `JWT_PREVIOUS_PUBLIC_KEYS`.
+    - **Chave privada vazada:** vá direto ao passo 3 com `JWT_PREVIOUS_PUBLIC_KEYS` vazia. Todo `accessToken` emitido deixa de valer, e os clientes obtêm outro com o `refreshToken`.
 
 ## 7.2. Multi-Tenancy, Cargos Customizados pelo Usuário & ABAC Dinâmico (CASL)
 Em vez de `roles` engessadas no código (`enum`), o boilerplate implementa um motor de **Cargos Dinâmicos + ABAC (Attribute-Based Access Control)** por Organização (estilo AWS IAM / GitHub Enterprise).

@@ -6,8 +6,10 @@ import { EnvService } from "@/shared/infra/config/env.service";
 import { generateMfaEncryptionKey } from "@/test/support/mfa-encryption-key";
 import { CipherGateway } from "./contracts/cipher.gateway";
 import { PasswordHasherGateway } from "./contracts/password-hasher.gateway";
+import { TokenEncrypterGateway } from "./contracts/token-encrypter.gateway";
 import { CryptographyModule } from "./cryptography.module";
 import { Argon2Hasher } from "./providers/argon2/argon2-hasher";
+import { JwtEncrypter } from "./providers/jose/jwt-encrypter";
 import { AesGcmCipher } from "./providers/node-crypto/aes-gcm-cipher";
 
 @Global()
@@ -19,6 +21,7 @@ import { AesGcmCipher } from "./providers/node-crypto/aes-gcm-cipher";
       useFactory: () =>
         new EnvService({
           CORS_ORIGINS: [] as string[],
+          JWT_PREVIOUS_PUBLIC_KEYS: [] as Env["JWT_PREVIOUS_PUBLIC_KEYS"],
           MFA_ENCRYPTION_KEY: generateMfaEncryptionKey(),
         } as Env),
     },
@@ -35,4 +38,5 @@ it("binds each gateway to its adapter, with the env injected", async () => {
   expect(cipher).toBeInstanceOf(AesGcmCipher);
   expect(cipher.decrypt(cipher.encrypt("secret"))).toBe("secret");
   expect(moduleRef.get(PasswordHasherGateway)).toBeInstanceOf(Argon2Hasher);
+  expect(moduleRef.get(TokenEncrypterGateway)).toBeInstanceOf(JwtEncrypter);
 });

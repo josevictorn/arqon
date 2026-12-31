@@ -12,6 +12,7 @@ const makeCipher = (key = generateMfaEncryptionKey()): AesGcmCipher =>
   new AesGcmCipher(
     new EnvService({
       CORS_ORIGINS: [] as string[],
+      JWT_PREVIOUS_PUBLIC_KEYS: [] as Env["JWT_PREVIOUS_PUBLIC_KEYS"],
       MFA_ENCRYPTION_KEY: key,
     } as Env)
   );
