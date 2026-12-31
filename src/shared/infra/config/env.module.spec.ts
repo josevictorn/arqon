@@ -1,6 +1,7 @@
 import { Injectable, Module } from "@nestjs/common";
 import { Test } from "@nestjs/testing";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { generateMfaEncryptionKey } from "@/test/support/mfa-encryption-key";
 import { EnvModule } from "./env.module";
 import { EnvService } from "./env.service";
 import { InvalidEnvError } from "./load-env";
@@ -11,6 +12,7 @@ const VALID = {
   CORS_ORIGINS: "http://a.test,http://b.test",
   DATABASE_URL: "postgresql://user:pass@localhost:5432/acme",
   LOG_LEVEL: "silent",
+  MFA_ENCRYPTION_KEY: generateMfaEncryptionKey(),
   MONGODB_URI: "mongodb://localhost:27017/acme",
   NODE_ENV: "test",
   OTEL_EXPORTER_OTLP_ENDPOINT: "http://localhost:4318",

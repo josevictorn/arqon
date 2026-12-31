@@ -3,6 +3,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { generateMfaEncryptionKey } from "@/test/support/mfa-encryption-key";
 
 // Vitest runs from the repository root (where vitest.config.mts lives).
 const ROOT = process.cwd();
@@ -13,6 +14,7 @@ const VALID_ENV = {
   APP_SLUG: "acme-cloud",
   CORS_ORIGINS: "http://localhost:5173",
   DATABASE_URL: "postgresql://user:pass@localhost:5432/acme",
+  MFA_ENCRYPTION_KEY: generateMfaEncryptionKey(),
   MONGODB_URI: "mongodb://localhost:27017/acme",
   NODE_ENV: "test",
   // Nothing listens here: the SDK never gets to export (no span is created).
