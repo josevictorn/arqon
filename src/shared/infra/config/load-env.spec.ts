@@ -3,6 +3,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { parseEnv as parseDotEnv } from "node:util";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { generateMfaEncryptionKey } from "@/test/support/mfa-encryption-key";
 import {
   ENV_INVALID_EVENT,
   type EnvValidationIssue,
@@ -14,9 +15,15 @@ import {
 } from "./load-env";
 
 // Vitest runs from the repository root (where vitest.config.mts lives).
-const ENV_EXAMPLE = parseDotEnv(
+const ENV_EXAMPLE_FILE = parseDotEnv(
   readFileSync(resolve(process.cwd(), ".env.example"), "utf8")
 );
+const MFA_ENCRYPTION_KEY = generateMfaEncryptionKey();
+/** `.env.example` with the secrets that `pnpm init:project` generates. */
+const ENV_EXAMPLE: NodeJS.ProcessEnv = {
+  ...ENV_EXAMPLE_FILE,
+  MFA_ENCRYPTION_KEY,
+};
 
 /**
  * `APP_SLUG` of `.env.example` with an uppercase first letter (an invalid slug),
@@ -30,6 +37,7 @@ const VALID: NodeJS.ProcessEnv = {
   APP_SLUG: "acme-cloud",
   CORS_ORIGINS: "http://localhost:5173",
   DATABASE_URL: "postgresql://user:pass@localhost:5432/acme",
+  MFA_ENCRYPTION_KEY,
   MONGODB_URI: "mongodb://localhost:27017/acme?replicaSet=rs0",
   NODE_ENV: "production",
   OTEL_EXPORTER_OTLP_ENDPOINT: "http://localhost:4318",
@@ -43,7 +51,7 @@ const issuesOf = (source: NodeJS.ProcessEnv): EnvValidationIssue[] =>
   );
 
 describe("parseEnv", () => {
-  it("accepts .env.example", () => {
+  it("accepts .env.example once its secrets are generated", () => {
     const result = parseEnv(ENV_EXAMPLE);
 
     expect(result.isRight()).toBe(true);
@@ -99,6 +107,9 @@ describe("parseEnv", () => {
     ["API_DOCS_ENABLED", "sometimes"],
     ["MONGO_SYNC_INDEXES_ON_BOOT", "maybe"],
     ["OTEL_SDK_DISABLED", "maybe"],
+    ["MFA_ENCRYPTION_KEY", MFA_ENCRYPTION_KEY.slice(1)],
+    ["MFA_ENCRYPTION_KEY", `${MFA_ENCRYPTION_KEY}0`],
+    ["MFA_ENCRYPTION_KEY", `${MFA_ENCRYPTION_KEY.slice(1)}z`],
   ])("rejects %s=%s naming the key, never the value", (key, value) => {
     const issues = issuesOf({ ...ENV_EXAMPLE, [key]: value });
 
@@ -114,9 +125,22 @@ describe("parseEnv", () => {
       "APP_SLUG",
       "CORS_ORIGINS",
       "DATABASE_URL",
+      "MFA_ENCRYPTION_KEY",
       "MONGODB_URI",
       "OTEL_EXPORTER_OTLP_ENDPOINT",
       "REDIS_URL",
+    ]);
+  });
+
+  it.each([
+    ["missing", undefined],
+    ["empty, as in .env.example", ENV_EXAMPLE_FILE.MFA_ENCRYPTION_KEY],
+  ])("says how to generate a %s MFA_ENCRYPTION_KEY", (_, value) => {
+    expect(issuesOf({ ...VALID, MFA_ENCRYPTION_KEY: value })).toEqual([
+      {
+        key: "MFA_ENCRYPTION_KEY",
+        message: expect.stringContaining("command in .env.example"),
+      },
     ]);
   });
 
@@ -150,6 +174,7 @@ describe("parseEnv", () => {
       LOG_LEVEL: "info",
       LOG_READ_SAMPLE_RATE: 1,
       LOG_SLOW_THRESHOLD_MS: 500,
+      MFA_ENCRYPTION_KEY,
       MONGO_SYNC_INDEXES_ON_BOOT: true,
       MONGODB_URI: "mongodb://localhost:27017/acme?replicaSet=rs0",
       NODE_ENV: "production",

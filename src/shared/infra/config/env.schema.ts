@@ -52,6 +52,11 @@ const DEFAULT_RATE_LIMIT_ORG_RPM = 600;
 
 /** Kebab-case project slug (ADR-0012), e.g. `acme-cloud`. */
 const SLUG_PATTERN = /^[a-z][a-z0-9-]*$/u;
+/** 32 bytes in hex: the AES-256 key. */
+const AES_256_KEY_PATTERN = /^[0-9a-f]{64}$/iu;
+/** The boot stops with it, so it says how to fix an `.env` older than the key. */
+const MFA_ENCRYPTION_KEY_MESSAGE =
+  "Expected 64 hex characters (32 bytes); generate it with the command in .env.example";
 const HTTP_PROTOCOL = /^https?$/u;
 const POSTGRES_PROTOCOL = /^postgres(?:ql)?$/u;
 const REDIS_PROTOCOL = /^rediss?$/u;
@@ -124,6 +129,10 @@ export const envSchema = z
       .int()
       .positive()
       .default(DEFAULT_LOG_SLOW_THRESHOLD_MS),
+    /** AES-256-GCM key of the TOTP secrets at rest (T5.01a). */
+    MFA_ENCRYPTION_KEY: z
+      .string({ error: MFA_ENCRYPTION_KEY_MESSAGE })
+      .regex(AES_256_KEY_PATTERN, { error: MFA_ENCRYPTION_KEY_MESSAGE }),
     MONGO_SYNC_INDEXES_ON_BOOT: z.stringbool().default(true),
     MONGODB_URI: z.string().regex(MONGODB_URI_PATTERN),
     NODE_ENV: z.enum(NODE_ENVS).default("development"),

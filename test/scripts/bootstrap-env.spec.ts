@@ -3,6 +3,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { generateMfaEncryptionKey } from "@/test/support/mfa-encryption-key";
 
 // Vitest runs from the repository root (where vitest.config.mts lives).
 const ROOT = process.cwd();
@@ -10,11 +11,14 @@ const SWC = resolve(ROOT, "node_modules/.bin/swc");
 
 const SECRET = "mysql://admin:t301-s3cr3t@db.internal/acme";
 
+const SHORT_KEY = generateMfaEncryptionKey().slice(2);
+
 const VALID_ENV = {
   APP_NAME: "Acme Cloud",
   APP_SLUG: "acme-cloud",
   CORS_ORIGINS: "http://localhost:5173",
   DATABASE_URL: "postgresql://user:pass@localhost:5432/acme",
+  MFA_ENCRYPTION_KEY: generateMfaEncryptionKey(),
   MONGODB_URI: "mongodb://localhost:27017/acme",
   NODE_ENV: "test",
   OTEL_EXPORTER_OTLP_ENDPOINT: "http://localhost:4318",
@@ -68,6 +72,30 @@ describe("bootstrap with an invalid env", () => {
       event: "app.bootstrap.env_invalid",
       issues: [{ key: "DATABASE_URL" }],
       level: "fatal",
+    });
+  });
+
+  it.each([
+    ["missing", {}],
+    ["too short", { MFA_ENCRYPTION_KEY: SHORT_KEY }],
+  ])("does not start with a %s MFA_ENCRYPTION_KEY", (_, override) => {
+    const { MFA_ENCRYPTION_KEY: _key, ...withoutKey } = VALID_ENV;
+    const result = spawnSync(process.execPath, ["main.js"], {
+      cwd: buildDir,
+      encoding: "utf8",
+      env: {
+        ...withoutKey,
+        ...override,
+        NODE_PATH: resolve(ROOT, "node_modules"),
+      },
+      timeout: 10_000,
+    });
+
+    expect(result.status).toBe(1);
+    expect(result.stderr).not.toContain(SHORT_KEY);
+    expect(JSON.parse(result.stderr)).toMatchObject({
+      event: "app.bootstrap.env_invalid",
+      issues: [{ key: "MFA_ENCRYPTION_KEY" }],
     });
   });
 });

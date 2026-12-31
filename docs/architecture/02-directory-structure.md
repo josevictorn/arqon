@@ -44,9 +44,7 @@ saas-boilerplate/
 │   │   ├── application/                         # Portas globais para a camada de Aplicação
 │   │   │   ├── gateways/
 │   │   │   │   ├── cache.gateway.ts
-│   │   │   │   ├── cryptography.gateway.ts
-│   │   │   │   ├── storage.gateway.ts
-│   │   │   │   └── mail.gateway.ts
+│   │   │   │   └── distributed-lock.gateway.ts
 │   │   │   ├── messaging/                       # @IntegrationEventConsumer, @OnIntegrationEvent, porta IntegrationEventSubscriptions (T4.10a)
 │   │   │   ├── pagination/
 │   │   │   │   └── pagination-params.ts
@@ -58,7 +56,6 @@ saas-boilerplate/
 │   │       │   ├── prisma/                      # Write DB: PrismaService, PrismaUnitOfWork (Outbox + fan-out das entregas)
 │   │       │   └── mongodb/                     # Read DB (CQRS): MongoReadService, Índices de Views
 │   │       ├── cache/                           # RedisService, RedisCacheAdapter, RedisDistributedLock
-│   │       ├── cryptography/                    # Argon2Hasher, JwtEncrypter
 │   │       ├── auth/                            # Guards JWT, CASL AbilityFactory base, @CurrentUser, @CurrentTenant
 │   │       ├── i18n/                            # Configuração nestjs-i18n + dicionários (locales/en, locales/pt-BR)
 │   │       ├── observability/                   # OpenTelemetry setup, Pino Logger, CorrelationIdInterceptor
@@ -84,6 +81,7 @@ saas-boilerplate/
 │   │   │   ├── factories/
 │   │   │   │   └── payment-gateway.factory.ts
 │   │   │   └── payment-integration.module.ts
+│   │   ├── cryptography/                        # Argon2Hasher, AesGcmCipher, JwtEncrypter (contratos em contracts/)
 │   │   ├── storage/                             # S3 / R2 / MinIO Adapter
 │   │   └── mail/                                # Nodemailer / Mailpit / SES Adapter + Templates
 │   │

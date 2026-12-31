@@ -2,6 +2,7 @@ import "reflect-metadata";
 import { loadEnvFile } from "@/shared/infra/config/load-env";
 import { seedFakerPerTest } from "@/test/support/faker-seed";
 import { isolateTestFile } from "@/test/support/isolate-test-file";
+import { generateMfaEncryptionKey } from "@/test/support/mfa-encryption-key";
 
 // T3.01: test defaults first, so they win over the files below
 // (`loadEnvFile` never overwrites a variable that is already set).
@@ -11,6 +12,8 @@ process.env.LOG_LEVEL ??= "silent";
 process.env.OTEL_SDK_DISABLED ??= "true";
 // T4.03a: `.env.example` turns it on; a test that wants the workers stubs it.
 process.env.RUN_WORKERS_IN_API ??= "false";
+// T5.01a: `.env.example` leaves it empty; one key per run, never a fixed one.
+process.env.MFA_ENCRYPTION_KEY ||= generateMfaEncryptionKey();
 
 // `.env` (local overrides, CI copies `.env.example`), then `.env.example`
 // to fill whatever is missing, so a fresh clone runs without a `.env`.

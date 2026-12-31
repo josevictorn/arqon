@@ -60,6 +60,7 @@ const run = (...args: string[]): Promise<Result> =>
           APP_SLUG: "acme-cloud",
           CORS_ORIGINS: "http://localhost:5173",
           DATABASE_URL: process.env.DATABASE_URL,
+          MFA_ENCRYPTION_KEY: process.env.MFA_ENCRYPTION_KEY,
           MONGODB_URI: process.env.MONGODB_URI,
           NODE_ENV: "test",
           NODE_PATH: resolve(ROOT, "node_modules"),
