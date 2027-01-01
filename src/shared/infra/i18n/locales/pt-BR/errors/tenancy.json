@@ -1,0 +1,5 @@
+{
+  "invalid_organization_context": "A organização da requisição é inválida, ou a rota e o header X-Organization-Id não coincidem.",
+  "mfa_required_by_organization": "Esta organização exige autenticação em dois fatores. Entre com um segundo fator para continuar.",
+  "not_a_member_of_organization": "Você não tem acesso a esta organização."
+}

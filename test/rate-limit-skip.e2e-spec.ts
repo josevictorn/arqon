@@ -7,8 +7,6 @@ import {
   FIXTURES_PREFIX,
   fixedOrganizationRpm,
   HttpFixturesModule,
-  setTenantFromTestHeader,
-  TEST_TENANT_HEADER,
 } from "@/test/support/http-fixtures.module";
 import { LogCapture } from "@/test/support/log-capture";
 
@@ -36,7 +34,6 @@ describe("Rate limit: global limit and skipped probes (T3.09)", () => {
           .overrideProvider(OrganizationRateLimitPolicy)
           .useValue(fixedOrganizationRpm(1));
       },
-      configureApp: setTenantFromTestHeader,
       logDestination: capture.stream,
     });
   });
@@ -46,20 +43,23 @@ describe("Rate limit: global limit and skipped probes (T3.09)", () => {
     vi.unstubAllEnvs();
   });
 
-  it.each(PROBES)("%s never gets 429, even with a tenant", async (url) => {
-    const statuses: number[] = [];
-    for (let attempt = 0; attempt < ATTEMPTS; attempt += 1) {
-      // biome-ignore lint/performance/noAwaitInLoops: each request must see the previous count.
-      const response = await get(url, { [TEST_TENANT_HEADER]: ORG_ID });
-      statuses.push(response.statusCode);
-    }
+  it.each(PROBES)(
+    "%s never gets 429, even with an organization header",
+    async (url) => {
+      const statuses: number[] = [];
+      for (let attempt = 0; attempt < ATTEMPTS; attempt += 1) {
+        // biome-ignore lint/performance/noAwaitInLoops: each request must see the previous count.
+        const response = await get(url, { "x-organization-id": ORG_ID });
+        statuses.push(response.statusCode);
+      }
 
-    expect(statuses).toEqual([200, 200, 200]);
-    expect(
-      (await get(url)).headers["ratelimit-limit"],
-      "a skipped route has no RateLimit-* headers"
-    ).toBeUndefined();
-  });
+      expect(statuses).toEqual([200, 200, 200]);
+      expect(
+        (await get(url)).headers["ratelimit-limit"],
+        "a skipped route has no RateLimit-* headers"
+      ).toBeUndefined();
+    }
+  );
 
   it("applies the global limit to every other route, logging the 429 as warn", async () => {
     const url = `/${FIXTURES_PREFIX}/items/global-limit`;

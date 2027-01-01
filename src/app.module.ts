@@ -35,7 +35,7 @@ export interface AppModuleOptions {
     MetricsModule,
     HealthModule,
     // Before `RateLimitModule`: global guards run in this order (ADR-0042).
-    AuthModule,
+    AuthModule.register(),
     RateLimitModule,
     ResilienceModule,
     MessagingModule,

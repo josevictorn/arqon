@@ -1,4 +1,9 @@
-import { applyDecorators, SetMetadata } from "@nestjs/common";
+import {
+  applyDecorators,
+  type ExecutionContext,
+  SetMetadata,
+} from "@nestjs/common";
+import type { Reflector } from "@nestjs/core";
 import { ApiSecurity } from "@nestjs/swagger";
 
 export const IS_PUBLIC_METADATA = "auth:public";
@@ -10,3 +15,13 @@ export const IS_PUBLIC_METADATA = "auth:public";
  */
 export const Public = (): MethodDecorator & ClassDecorator =>
   applyDecorators(SetMetadata(IS_PUBLIC_METADATA, true), ApiSecurity({}));
+
+/** Whether the handler, or else its controller, has `@Public()`. */
+export const isPublicRoute = (
+  reflector: Reflector,
+  context: ExecutionContext
+): boolean =>
+  reflector.getAllAndOverride<boolean | undefined>(IS_PUBLIC_METADATA, [
+    context.getHandler(),
+    context.getClass(),
+  ]) === true;

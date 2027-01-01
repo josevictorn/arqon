@@ -1,20 +1,25 @@
 import type { NestFastifyApplication } from "@nestjs/platform-fastify";
 import type { TestingModuleBuilder } from "@nestjs/testing";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { MemberAuthorizationPort } from "@/shared/application/auth/member-authorization.port";
 import { OrganizationRateLimitPolicy } from "@/shared/application/rate-limit/organization-rate-limit.policy";
+import { FakeMemberAuthorization } from "@/test/fakes/fake-member-authorization";
+import { loginAs } from "@/test/support/access-token";
 import { createHttpTestApp } from "@/test/support/create-http-test-app";
 import {
   FIXTURES_PREFIX,
   fixedOrganizationRpm,
   HttpFixturesModule,
-  setTenantFromTestHeader,
-  TEST_TENANT_HEADER,
 } from "@/test/support/http-fixtures.module";
 
 const ENGLISH_DETAIL = /^Too many requests\. Try again in \d+ seconds\.$/u;
 const BASE = `/${FIXTURES_PREFIX}/rate-limit`;
+const TENANT_URL = `/${FIXTURES_PREFIX}/tenancy/current`;
+const NO_TENANT_URL = `/${FIXTURES_PREFIX}/auth/bare`;
 const ORG_A = "0190a6b2-3c4d-7e8f-9a0b-1c2d3e4f5a6b";
 const ORG_B = "0190a6b2-3c4d-7e8f-9a0b-1c2d3e4f5a6c";
+
+const members = new FakeMemberAuthorization();
 
 const createApp = () =>
   createHttpTestApp([HttpFixturesModule], {
@@ -23,7 +28,7 @@ const createApp = () =>
         .overrideProvider(OrganizationRateLimitPolicy)
         .useValue(fixedOrganizationRpm(1));
     },
-    configureApp: setTenantFromTestHeader,
+    overrides: [{ provide: MemberAuthorizationPort, useValue: members }],
   });
 
 describe("Distributed rate limit (T3.09)", () => {
@@ -112,9 +117,12 @@ describe("Distributed rate limit (T3.09)", () => {
   });
 
   it("limits each organization by the RPM of OrganizationRateLimitPolicy", async () => {
+    const { headers, payload } = await loginAs(app);
+    members.addMember({ organizationId: ORG_A, userId: payload.sub });
+    members.addMember({ organizationId: ORG_B, userId: payload.sub });
     const asOrg = (organizationId: string) =>
-      get(`${BASE}/tenant`, {
-        headers: { [TEST_TENANT_HEADER]: organizationId },
+      get(TENANT_URL, {
+        headers: { ...headers, "x-organization-id": organizationId },
       });
 
     const firstA = await asOrg(ORG_A);
@@ -129,9 +137,10 @@ describe("Distributed rate limit (T3.09)", () => {
   });
 
   it("does not apply the organization limit without a tenant", async () => {
+    const { headers } = await loginAs(app);
     const responses = [
-      await get(`${BASE}/tenant`),
-      await get(`${BASE}/tenant`),
+      await get(NO_TENANT_URL, { headers }),
+      await get(NO_TENANT_URL, { headers }),
     ];
 
     expect(responses.map((response) => response.statusCode)).toEqual([

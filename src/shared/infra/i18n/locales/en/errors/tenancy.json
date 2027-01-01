@@ -1,0 +1,5 @@
+{
+  "invalid_organization_context": "The organization in the request is invalid, or the route and the X-Organization-Id header do not match.",
+  "mfa_required_by_organization": "This organization requires two-factor authentication. Log in with a second factor to continue.",
+  "not_a_member_of_organization": "You do not have access to this organization."
+}

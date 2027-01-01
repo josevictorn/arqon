@@ -62,24 +62,28 @@ Toda violação retorna `Left<DomainError>` com `code` e `i18nKey` traduzidos em
 | **INV-10** | Aceite de convite exige convite `PENDING` não expirado e `currentUser.email === invite.email` | `TENANCY.INVALID_OR_EXPIRED_INVITE`<br/>`TENANCY.INVITE_EMAIL_MISMATCH` | `errors.tenancy.invalid_or_expired_invite`<br/>`errors.tenancy.invite_email_mismatch` | `400 Bad Request`<br/>`403 Forbidden` |
 | **INV-11** | Exclusão de organização exige que o solicitante tenha o cargo `Owner` e envie `confirmationSlug === organization.slug` | `TENANCY.INVALID_CONFIRMATION_SLUG` | `errors.tenancy.invalid_confirmation_slug` | `400 Bad Request` |
 
+*Erro de fronteira, fora das invariantes: id de organização inválido, ou rota e header `X-Organization-Id` com ids diferentes, respondem `400 TENANCY.INVALID_ORGANIZATION_CONTEXT` (`errors.tenancy.invalid_organization_context`) no `TenantContextGuard` ([ADR-0016](../../decisions/0016-resolucao-tenant-ativo-por-requisicao.md)).*
+
 ---
 
 ## 3. Commands, Queries, Subscribers e Projectors (`src/modules/tenancy/application/`)
 
 ### 3.1. Commands (Write — PostgreSQL + Outbox + Redis)
 
+> **Invalidar o cache de permissões** é sempre chamar a porta de invalidação, depois do commit. Ela troca a versão da organização e vale para todos os membros ([ADR-0046](../../decisions/0046-revogacao-sem-corrida-e-limite-de-consultas-de-vinculo.md)).
+
 | Command | Input | Permissão / Regras | Integration Event (Outbox) |
 |---|---|---|---|
 | `CreateOrganizationCommand` | `{ userId, name, slug }` | INV-03; cria cargos `Owner` e `Member` via `RoleDomainFactory`; cria `Organization` + `Membership` inicial do criador com `Owner` (em 1 tx `UnitOfWork`) | `tenancy.organization.created.v1`<br/>`tenancy.role.updated.v1` (x2) |
 | `UpdateOrganizationCommand` | `{ organizationId, actorUserId, actorMfaVerified, ability, name?, slug?, requireMfa? }` | CASL `update Organization`; INV-03 (se mudar slug), INV-06 (se ativar `requireMfa: true`); invalida cache de permissões da org no Redis se `requireMfa` mudar | `tenancy.organization.updated.v1` |
-| `DeleteOrganizationCommand` | `{ organizationId, actorUserId, confirmationSlug }` | Exige que `actorUserId` possua o cargo `Owner` (`isSystemOwner: true`) + INV-11; remove organização (CASCADE nas tabelas internas), invalida chaves `permissions:org:{orgId}:*` no Redis | `tenancy.organization.deleted.v1` |
+| `DeleteOrganizationCommand` | `{ organizationId, actorUserId, confirmationSlug }` | Exige que `actorUserId` possua o cargo `Owner` (`isSystemOwner: true`) + INV-11; remove organização (CASCADE nas tabelas internas), invalida o cache de permissões da org | `tenancy.organization.deleted.v1` |
 | `CreateCustomRoleCommand` | `{ organizationId, actorUserId, ability, name, description?, permissions }` | CASL `create Role`; INV-07 (nome único na org); compila `PermissionRule[]` | `tenancy.role.updated.v1` (`change: 'created'`) |
 | `UpdateRolePermissionsCommand` | `{ organizationId, roleId, ability, name?, description?, permissions? }` | CASL `update Role`; INV-01, INV-07; invalida cache Redis dos membros da org | `tenancy.role.updated.v1` (`change: 'updated'`) |
 | `DeleteCustomRoleCommand` | `{ organizationId, roleId, ability }` | CASL `delete Role`; INV-01, INV-07 (bloqueia se houver membros ou convites pendentes usando o `roleId`) | `tenancy.role.updated.v1` (`change: 'deleted'`) |
-| `AssignRolesToMemberCommand` | `{ organizationId, targetUserId, roleIds, ability }` | CASL `update Member`; INV-02, INV-08; invalida `permissions:org:{orgId}:user:{targetUserId}` no Redis | `tenancy.member.roles_updated.v1` |
-| `TransferOwnershipCommand` | `{ organizationId, currentOwnerUserId, newOwnerUserId, fallbackRoleIdForPreviousOwner? }` | Exige que `currentOwnerUserId` tenha o cargo `Owner`; atribui `ownerRoleId` a `newOwnerUserId` e move `currentOwnerUserId` para `fallbackRoleId` (default: `defaultMemberRoleId`); invalida Redis de ambos | `tenancy.member.roles_updated.v1` (x2) |
-| `RemoveMemberCommand` | `{ organizationId, targetUserId, ability }` | CASL `delete Member` (Nível 2); INV-02 (impede remover último Owner); remove `Membership` e invalida Redis | `tenancy.member.removed.v1` (`reason: 'REMOVED_BY_ADMIN'`) |
-| `LeaveOrganizationCommand` | `{ organizationId, userId }` | Qualquer membro autenticado; INV-02 (impede saída se for o único Owner); remove `Membership` e invalida Redis | `tenancy.member.removed.v1` (`reason: 'LEFT_VOLUNTARILY'`) |
+| `AssignRolesToMemberCommand` | `{ organizationId, targetUserId, roleIds, ability }` | CASL `update Member`; INV-02, INV-08; invalida o cache de permissões da org | `tenancy.member.roles_updated.v1` |
+| `TransferOwnershipCommand` | `{ organizationId, currentOwnerUserId, newOwnerUserId, fallbackRoleIdForPreviousOwner? }` | Exige que `currentOwnerUserId` tenha o cargo `Owner`; atribui `ownerRoleId` a `newOwnerUserId` e move `currentOwnerUserId` para `fallbackRoleId` (default: `defaultMemberRoleId`); invalida o cache de permissões da org | `tenancy.member.roles_updated.v1` (x2) |
+| `RemoveMemberCommand` | `{ organizationId, targetUserId, ability }` | CASL `delete Member` (Nível 2); INV-02 (impede remover último Owner); remove `Membership` e invalida o cache de permissões da org | `tenancy.member.removed.v1` (`reason: 'REMOVED_BY_ADMIN'`) |
+| `LeaveOrganizationCommand` | `{ organizationId, userId }` | Qualquer membro autenticado; INV-02 (impede saída se for o único Owner); remove `Membership` e invalida o cache de permissões da org | `tenancy.member.removed.v1` (`reason: 'LEFT_VOLUNTARILY'`) |
 | `InviteMemberCommand` | `{ organizationId, invitedByUserId, ability, email, roleIds, locale? }` | CASL `create Invite`; INV-04 (`BillingFacade.checkFeatureQuota` com `activeMembers + pendingInvites`), INV-08, INV-09; gera token de 32 bytes (hash SHA-256 no Postgres, TTL 7 dias) | `tenancy.member.invited.v1` |
 | `ResendInviteCommand` | `{ organizationId, inviteId, ability }` | CASL `create Invite` / `update Invite`; exige status `PENDING`; cooldown de 60s no Redis; gera novo token e estende `expiresAt = now() + 7d` | `tenancy.member.invited.v1` |
 | `CancelInviteCommand` | `{ organizationId, inviteId, ability }` | CASL Nível 2 `ability.can('delete', subject('Invite', invite))` (suporta `onlyOwnResource: true` via `createdById: invitedByUserId`); marca `status = CANCELED` | `tenancy.invite.canceled.v1` |
@@ -91,7 +95,7 @@ Sem classe base ([ADR-0039](../../decisions/0039-entrega-de-integration-events-p
 
 | Subscriber | Evento consumido | Efeito no PostgreSQL (via `UnitOfWork`) | Efeito externo e repetição |
 |---|---|---|---|
-| `OnUserAnonymizedSubscriber` | `iam.user.anonymized.v1` | Remove todos os `Membership`s restantes do `userId`, cancela os convites `PENDING` destinados a ele (ver [Perguntas abertas](#7-perguntas-abertas), item 1) e emite `tenancy.member.removed.v1` (`reason: 'USER_ANONYMIZED'`) para cada organização afetada. Sem vínculos restantes, devolve `right` sem efeito. | Apaga as chaves `permissions:org:{orgId}:user:{userId}` no Redis (repetir é inofensivo). |
+| `OnUserAnonymizedSubscriber` | `iam.user.anonymized.v1` | Remove todos os `Membership`s restantes do `userId`, cancela os convites `PENDING` destinados a ele (ver [Perguntas abertas](#7-perguntas-abertas), item 1) e emite `tenancy.member.removed.v1` (`reason: 'USER_ANONYMIZED'`) para cada organização afetada. Sem vínculos restantes, devolve `right` sem efeito. | Invalida o cache de permissões de cada organização afetada (repetir é inofensivo). |
 
 ### 3.3. Queries (Read — MongoDB)
 
@@ -259,7 +263,8 @@ model Invite {
 
 | Chave Redis | Valor | TTL | Propósito |
 |---|---|---|---|
-| `permissions:org:{orgId}:user:{userId}` | `MemberAuthorizationContextDto` (JSON) | `1h` | Hidratação sub-milissegundo do `PoliciesGuard` e `TenantAbilityFactory` |
+| `permissions:org:{orgId}:user:{userId}` | `MemberAuthorizationContextDto` (JSON) | `1h` | Hidratação sub-milissegundo do `PoliciesGuard` e `TenantAbilityFactory`. Só o `TenantContextGuard` grava, e só para membros. Vale só se a versão gravada nela for a atual (T5.06d) |
+| `permissions:org:{orgId}:version` | UUIDv7 | `2h` | Versão do cache de permissões da organização, trocada a cada invalidação. Só a porta de invalidação grava ([ADR-0046](../../decisions/0046-revogacao-sem-corrida-e-limite-de-consultas-de-vinculo.md)) |
 | `tenancy:invite:cooldown:{inviteId}` | `'1'` | `60s` | Cooldown de reenvio de e-mail de convite (`ResendInviteCommand`) |
 
 ---

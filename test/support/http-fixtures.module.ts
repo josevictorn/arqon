@@ -8,7 +8,6 @@ import {
   Param,
   Post,
 } from "@nestjs/common";
-import type { NestFastifyApplication } from "@nestjs/platform-fastify";
 import { createZodDto } from "nestjs-zod";
 import { z } from "zod";
 import {
@@ -17,12 +16,17 @@ import {
 } from "@/shared/application/context/request-context.port";
 import { LogContextPort } from "@/shared/application/logging/log-context.port";
 import { OrganizationRateLimitPolicy } from "@/shared/application/rate-limit/organization-rate-limit.policy";
+import { UnitOfWork } from "@/shared/application/unit-of-work";
 import {
   NotAllowedError,
   ResourceNotFoundError,
 } from "@/shared/core/errors/common-errors";
 import type { DomainError } from "@/shared/core/errors/domain-error";
 import { type Either, left, right } from "@/shared/core/logic/either";
+import {
+  CurrentTenant,
+  type CurrentTenantContext,
+} from "@/shared/infra/auth/current-tenant.decorator";
 import {
   type AuthenticatedUser,
   CurrentUser,
@@ -195,15 +199,9 @@ class RateLimitFixturesController {
   single(): { ok: true } {
     return { ok: true };
   }
-
-  /** Only the global and the organization limits apply. */
-  @Get("tenant")
-  tenant(): { ok: true } {
-    return { ok: true };
-  }
 }
 
-/** Routes of the authentication e2e (T5.06a): the only ones that need login. */
+/** Routes of the authentication e2e (T5.06a): all of them need login. */
 @Controller(`${FIXTURES_PREFIX}/auth`)
 class AuthFixturesController {
   constructor(private readonly probe: RequestContextProbe) {}
@@ -233,6 +231,67 @@ class AuthFixturesController {
   @SkipRateLimit()
   unlimited(): { ok: true } {
     return { ok: true };
+  }
+}
+
+interface TenantProbe {
+  /** What `@CurrentTenant()` gave to the controller. */
+  readonly organizationId: string;
+  /** What the use cases read from the `RequestContext`. */
+  readonly tenantId: string | null | undefined;
+}
+
+/** Routes of the active tenant e2e (T5.06b): all of them need login. */
+@Controller(`${FIXTURES_PREFIX}/tenancy`)
+class TenancyFixturesController {
+  constructor(
+    private readonly probe: RequestContextProbe,
+    private readonly prisma: PrismaService,
+    private readonly uow: UnitOfWork
+  ) {}
+
+  @Get("organizations/:orgId")
+  byOrgId(@CurrentTenant() tenant: CurrentTenantContext): Promise<TenantProbe> {
+    return this.read(tenant);
+  }
+
+  @Get("by-organization-id/:organizationId")
+  byOrganizationId(
+    @CurrentTenant() tenant: CurrentTenantContext
+  ): Promise<TenantProbe> {
+    return this.read(tenant);
+  }
+
+  /** The tenant comes only from the header. */
+  @Get("current")
+  current(@CurrentTenant() tenant: CurrentTenantContext): Promise<TenantProbe> {
+    return this.read(tenant);
+  }
+
+  /** Works with or without a tenant; the body never sets it. */
+  @Post("optional")
+  async optional(
+    @Body() _body: unknown
+  ): Promise<{ tenantId: TenantProbe["tenantId"] }> {
+    return { tenantId: (await this.probe.read())?.tenantId };
+  }
+
+  /** No `WHERE` on purpose: only the RLS policy filters the rows. */
+  @Get("widgets")
+  async widgets(): Promise<{ titles: string[] }> {
+    return unwrapOrThrow(
+      await this.uow.execute<DomainError, { titles: string[] }>(async () => {
+        const rows = await this.prisma.client.$queryRaw<{ title: string }[]>`
+          SELECT title FROM example_widgets ORDER BY title`;
+        return right({ titles: rows.map(({ title }) => title) });
+      })
+    );
+  }
+
+  private async read({
+    organizationId,
+  }: CurrentTenantContext): Promise<TenantProbe> {
+    return { organizationId, tenantId: (await this.probe.read())?.tenantId };
   }
 }
 
@@ -276,28 +335,6 @@ class ResilienceFixturesController {
   }
 }
 
-/** Header that plays `X-Organization-Id` until the guards of T5.06 exist. */
-export const TEST_TENANT_HEADER = "x-organization-id";
-
-/**
- * Plays `TenantContextGuard` (T5.06) for the e2e: an `onRequest` hook, after
- * the one that opens the `RequestContext`, so the tenant is set before any
- * guard runs. Pass it as `createHttpTestApp(…, { configureApp })`.
- */
-export const setTenantFromTestHeader = (app: NestFastifyApplication): void => {
-  const requestContext = app.get(RequestContextPort);
-  app
-    .getHttpAdapter()
-    .getInstance()
-    .addHook("onRequest", (request, _reply, done) => {
-      const tenantId = request.headers[TEST_TENANT_HEADER];
-      if (typeof tenantId === "string") {
-        requestContext.setTenant(tenantId);
-      }
-      done();
-    });
-};
-
 /** `OrganizationRateLimitPolicy` with the same RPM for every organization. */
 export const fixedOrganizationRpm = (
   rpm: number
@@ -312,6 +349,7 @@ export const fixedOrganizationRpm = (
     LoggingFixturesController,
     RateLimitFixturesController,
     ResilienceFixturesController,
+    TenancyFixturesController,
     TracingFixturesController,
   ],
   providers: [FakeProviderAdapter, RequestContextProbe],
