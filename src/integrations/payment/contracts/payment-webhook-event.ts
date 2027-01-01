@@ -12,7 +12,11 @@ interface SubscriptionWebhookEvent extends WebhookEventBase {
   readonly externalSubscriptionId: string;
   /** `null` when the provider did not return the one sent at the checkout. */
   readonly organizationId: string | null;
-  /** `null` when the provider did not return the current one. */
+  /**
+   * In an invoice event, the plan of that invoice, which may not be the current
+   * one: an old invoice can be paid after a plan change (ADR-0043). `null` when
+   * the provider did not return it.
+   */
   readonly planCode: string | null;
 }
 

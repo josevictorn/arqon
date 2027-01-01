@@ -57,3 +57,15 @@ export class PaymentProviderNotConfiguredError extends DomainError {
     });
   }
 }
+
+/**
+ * The integration is set up wrong: refused credentials, a plan without its
+ * price in the provider, webhooks in another API version... Not a business
+ * failure, so it is not a `DomainError` and answers `500` (ADR-0043).
+ */
+export class PaymentConfigurationError extends Error {
+  constructor(message: string, options?: ErrorOptions) {
+    super(message, options);
+    this.name = "PaymentConfigurationError";
+  }
+}
