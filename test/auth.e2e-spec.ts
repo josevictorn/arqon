@@ -1,3 +1,4 @@
+import { Injectable, Module } from "@nestjs/common";
 import {
   afterAll,
   beforeAll,
@@ -8,6 +9,7 @@ import {
   vi,
 } from "vitest";
 import { SessionRevocationPort } from "@/shared/application/auth/session-revocation.port";
+import { SessionRevocationModule } from "@/shared/infra/auth/session-revocation.module";
 import { RedisService } from "@/shared/infra/cache/redis.service";
 import { loginAs } from "@/test/support/access-token";
 import { createTestApp, type TestApp } from "@/test/support/create-test-app";
@@ -19,6 +21,19 @@ import { LogCapture } from "@/test/support/log-capture";
 
 const BASE = `/${FIXTURES_PREFIX}/auth`;
 const ONE_HOUR_MS = 3_600_000;
+
+/** Revokes as `iam` will (T6.03): from its own module, through the port. */
+@Injectable()
+class Logout {
+  constructor(private readonly sessions: SessionRevocationPort) {}
+
+  execute(sessionId: string): Promise<void> {
+    return this.sessions.revoke(sessionId);
+  }
+}
+
+@Module({ imports: [SessionRevocationModule], providers: [Logout] })
+class LogoutModule {}
 
 describe("Authentication (T5.06a)", () => {
   const capture = new LogCapture();
@@ -42,7 +57,7 @@ describe("Authentication (T5.06a)", () => {
   beforeAll(async () => {
     vi.stubEnv("LOG_LEVEL", "info");
     testApp = await createTestApp({
-      imports: [HttpFixturesModule],
+      imports: [HttpFixturesModule, LogoutModule],
       logDestination: capture.stream,
     });
   });
@@ -126,13 +141,11 @@ describe("Authentication (T5.06a)", () => {
     });
   });
 
-  it("refuses the same token right after its session is revoked", async () => {
+  it("refuses the same token right after another module revokes its session", async () => {
     const { headers, payload } = await loginAs(testApp.app);
     const before = await get(`${BASE}/me`, headers);
 
-    await testApp.app
-      .get(SessionRevocationPort, { strict: false })
-      .revoke(payload.sid);
+    await testApp.app.get(Logout, { strict: false }).execute(payload.sid);
     const after = await get(`${BASE}/me`, {
       ...headers,
       "accept-language": "pt-BR",

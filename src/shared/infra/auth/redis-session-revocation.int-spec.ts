@@ -7,7 +7,7 @@ import { EnvModule } from "@/shared/infra/config/env.module";
 import { describeSessionRevocationContract } from "@/test/contracts/session-revocation.contract";
 import { fakeUuidV7 } from "@/test/factories/fake-ids";
 import { getTestRedisNamespace, withRedisClient } from "@/test/support/redis";
-import { RedisSessionRevocation } from "./redis-session-revocation";
+import { SessionRevocationModule } from "./session-revocation.module";
 
 const TTL_SECONDS = 2;
 const MARGIN_MS = 200;
@@ -19,10 +19,7 @@ describe("RedisSessionRevocation (int)", () => {
   beforeAll(async () => {
     vi.stubEnv("JWT_ACCESS_EXPIRES_IN", `${TTL_SECONDS}s`);
     moduleRef = await Test.createTestingModule({
-      imports: [EnvModule, RedisModule],
-      providers: [
-        { provide: SessionRevocationPort, useClass: RedisSessionRevocation },
-      ],
+      imports: [EnvModule, RedisModule, SessionRevocationModule],
     }).compile();
     await moduleRef.init();
     sessions = moduleRef.get(SessionRevocationPort);

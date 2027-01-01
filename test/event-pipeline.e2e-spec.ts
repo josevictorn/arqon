@@ -7,11 +7,14 @@ import {
   it,
   vi,
 } from "vitest";
+import { MemberAuthorizationPort } from "@/shared/application/auth/member-authorization.port";
 import { UniqueEntityID } from "@/shared/core/domain/unique-entity-id";
 import { MongoReadService } from "@/shared/infra/database/mongodb/mongo-read.service";
 import { PrismaService } from "@/shared/infra/database/prisma/prisma.service";
 import { EventDeliveryWorker } from "@/shared/infra/messaging/delivery/event-delivery.worker";
 import { EventDeliveryRedrive } from "@/shared/infra/messaging/event-delivery.redrive";
+import { FakeMemberAuthorization } from "@/test/fakes/fake-member-authorization";
+import { loginAs, type TestLogin } from "@/test/support/access-token";
 import { redeliver } from "@/test/support/create-consumer-test-module";
 import { createTestApp, type TestApp } from "@/test/support/create-test-app";
 import { drainEventDeliveries } from "@/test/support/drain-event-deliveries";
@@ -28,10 +31,6 @@ import {
 } from "@/test/support/example-module/infra/persistence/mongodb/schemas/example-widget.view";
 import { createExampleTables } from "@/test/support/example-module/infra/persistence/prisma/example-tables";
 import { EXAMPLE_WIDGETS_PATH } from "@/test/support/example-module/presentation/http/controllers/example-widgets.controller";
-import {
-  setTenantFromTestHeader,
-  TEST_TENANT_HEADER,
-} from "@/test/support/http-fixtures.module";
 import { LogCapture } from "@/test/support/log-capture";
 import { ownerQuery } from "@/test/support/outbox-rows";
 
@@ -62,6 +61,8 @@ interface DeliveryRow {
  */
 describe("event pipeline (T4.14)", () => {
   const capture = new LogCapture();
+  const members = new FakeMemberAuthorization();
+  let login: TestLogin;
   let testApp: TestApp;
 
   const request = ({
@@ -73,7 +74,8 @@ describe("event pipeline (T4.14)", () => {
   }: WidgetRequest) =>
     testApp.inject({
       headers: {
-        [TEST_TENANT_HEADER]: organizationId,
+        ...login.headers,
+        "x-organization-id": organizationId,
         ...(correlationId ? { "x-correlation-id": correlationId } : {}),
       },
       method,
@@ -145,10 +147,14 @@ describe("event pipeline (T4.14)", () => {
     vi.stubEnv("RATE_LIMIT_ORG_DEFAULT_RPM", "10000");
     await createExampleTables();
     testApp = await createTestApp({
-      configureApp: setTenantFromTestHeader,
       imports: [ExampleHttpModule],
       logDestination: capture.stream,
+      overrides: [{ provide: MemberAuthorizationPort, useValue: members }],
     });
+    login = await loginAs(testApp.app);
+    for (const organizationId of [ORGANIZATION_ID, OTHER_ORGANIZATION_ID]) {
+      members.addMember({ organizationId, userId: login.payload.sub });
+    }
   });
 
   afterAll(async () => {

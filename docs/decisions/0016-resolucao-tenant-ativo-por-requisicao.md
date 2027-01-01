@@ -1,6 +1,6 @@
 # ADR-0016: Resolução do Tenant ativo por requisição (parâmetro `:orgId` / header `X-Organization-Id`)
 
-- **Status:** Aceito — complementado por [ADR-0042](./0042-guards-de-autenticacao-e-portas-de-autorizacao.md) (guards globais e portas de sessão e permissões)
+- **Status:** Aceito — complementado por [ADR-0042](./0042-guards-de-autenticacao-e-portas-de-autorizacao.md) (guards globais e portas de sessão e permissões) e [ADR-0046](./0046-revogacao-sem-corrida-e-limite-de-consultas-de-vinculo.md) (invalidação por versão)
 - **Data:** 2026-11-01
 - **Decisores:** José Victor
 - **Tasks relacionadas:** T0.04, T5.06, F8

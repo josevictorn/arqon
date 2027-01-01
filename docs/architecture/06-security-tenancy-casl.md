@@ -137,7 +137,7 @@ export class TenantAbilityFactory {
   }
 }
 ```
-- Sempre que um cargo é editado ou atribuído a um membro (`tenancy.role.updated.v1` / `tenancy.member.roles_updated.v1`), o cache de permissões no Redis é invalidado instantaneamente.
+- Sempre que um cargo é editado ou atribuído a um membro (`tenancy.role.updated.v1` / `tenancy.member.roles_updated.v1`), o cache de permissões no Redis é invalidado instantaneamente, trocando a versão da organização depois do commit ([ADR-0046](../decisions/0046-revogacao-sem-corrida-e-limite-de-consultas-de-vinculo.md)).
 
 ### 5. Verificação CASL em 2 Níveis (Guard de Rota vs. Atributo na Entidade Real)
 1. **Nível 1 — Na Porta HTTP (`PoliciesGuard`)**:

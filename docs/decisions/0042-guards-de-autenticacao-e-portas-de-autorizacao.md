@@ -1,6 +1,6 @@
 # ADR-0042: Guards globais negam por padrão e leem sessão e permissões por portas
 
-- **Status:** Aceito
+- **Status:** Aceito — complementado por [ADR-0046](./0046-revogacao-sem-corrida-e-limite-de-consultas-de-vinculo.md) (cache versionado e limite de consultas de vínculo)
 - **Data:** 2026-12-30
 - **Aceito em:** 2026-12-30
 - **Decisores:** José Victor

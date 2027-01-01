@@ -18,7 +18,7 @@ import type { DomainError } from "@/shared/core/errors/domain-error";
 import { left } from "@/shared/core/logic/either";
 import { unwrapOrThrow } from "@/shared/infra/http/errors/unwrap-or-throw";
 import { setAuthenticatedUser } from "./current-user.decorator";
-import { IS_PUBLIC_METADATA } from "./public.decorator";
+import { isPublicRoute } from "./public.decorator";
 
 export const WWW_AUTHENTICATE_HEADER = "WWW-Authenticate";
 
@@ -47,7 +47,10 @@ export class JwtAuthGuard implements CanActivate {
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
     // Event consumers and jobs have no caller to authenticate.
-    if (context.getType() !== "http" || this.isPublic(context)) {
+    if (
+      context.getType() !== "http" ||
+      isPublicRoute(this.reflector, context)
+    ) {
       return true;
     }
     const http = context.switchToHttp();
@@ -79,15 +82,6 @@ export class JwtAuthGuard implements CanActivate {
     });
     setAuthenticatedUser(request, { mfa, sessionId: sid, userId: sub });
     return true;
-  }
-
-  private isPublic(context: ExecutionContext): boolean {
-    return (
-      this.reflector.getAllAndOverride<boolean | undefined>(
-        IS_PUBLIC_METADATA,
-        [context.getHandler(), context.getClass()]
-      ) === true
-    );
   }
 
   private deny(
