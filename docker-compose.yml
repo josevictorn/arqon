@@ -13,7 +13,7 @@ name: ${APP_SLUG:-arqon}
 services:
   # ─── core ────────────────────────────────────────────────────────────────
   postgres:
-    image: postgres:17.11-alpine
+    image: postgres:17.12-alpine
     profiles: [ core, full ]
     restart: unless-stopped
     environment:
@@ -43,7 +43,7 @@ services:
       start_period: 10s
 
   mongodb:
-    image: mongo:8.0.34
+    image: mongo:8.0.40
     profiles: [ core, full ]
     restart: unless-stopped
     # Single-node replica set: required for multi-document transactions and
@@ -70,7 +70,7 @@ services:
       start_period: 10s
 
   redis:
-    image: valkey/valkey:8.1.11-alpine
+    image: valkey/valkey:8.1.13-alpine
     profiles: [ core, full ]
     restart: unless-stopped
     command: [ "valkey-server", "--appendonly", "yes" ]
@@ -86,7 +86,7 @@ services:
 
   # ─── mail-storage ────────────────────────────────────────────────────────
   mailpit:
-    image: axllent/mailpit:v1.33.0
+    image: axllent/mailpit:v1.35.1
     profiles: [ mail-storage, full ]
     restart: unless-stopped
     environment:
@@ -105,7 +105,7 @@ services:
 
   # S3-compatible object storage (replaces MinIO — ADR-0021).
   rustfs:
-    image: rustfs/rustfs:1.0.4
+    image: rustfs/rustfs:1.1.0
     profiles: [ mail-storage, full ]
     restart: unless-stopped
     environment:
@@ -134,7 +134,7 @@ services:
   # ─── observability ───────────────────────────────────────────────────────
   # OTel Collector + Loki + Tempo + Prometheus + Grafana (ADR-0006).
   otel-lgtm:
-    image: grafana/otel-lgtm:0.39.0
+    image: grafana/otel-lgtm:0.44.0
     profiles: [ observability, full ]
     restart: unless-stopped
     environment:
