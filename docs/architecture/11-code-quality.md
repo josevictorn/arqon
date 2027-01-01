@@ -15,7 +15,7 @@
    - `mongodb`: MongoDB 8 em replica set de 1 nó (Read DB — CQRS Views & Projections — profile `core`).
    - `redis`: Valkey 8 Alpine (Sessions, Locks & Rate Limit — profile `core`).
    - `mailpit`: Servidor SMTP fake com interface web na porta `8025` (profile `mail-storage`).
-   - `rustfs`: Storage S3-compatible local (API `9000`, console `9001`) para testar uploads e Presigned URLs; o healthcheck cria o bucket `S3_BUCKET` de forma idempotente (profile `mail-storage`).
+   - `rustfs`: Storage S3-compatible local (API `9000`, console `9001`) para testar uploads e Presigned URLs; o healthcheck cria o bucket `S3_BUCKET` e a leitura anônima de `avatars/` de forma idempotente (profile `mail-storage`).
    - `otel-lgtm`: `grafana/otel-lgtm` com OTel Collector + Loki + Tempo + Prometheus + Grafana na porta `3001` (profile `observability`).
 4. **Inicialização de Novos Projetos (`create-arqon-app` + `pnpm init:project` — conforme [ADR-0012](../decisions/0012-inicializacao-de-novos-projetos.md))**:
    - Novos projetos são criados via `pnpm create arqon-app <slug>` (ou `pnpm init:project` após clone/template).

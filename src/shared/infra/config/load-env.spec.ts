@@ -51,6 +51,11 @@ const VALID: NodeJS.ProcessEnv = {
   NODE_ENV: "production",
   OTEL_EXPORTER_OTLP_ENDPOINT: "http://localhost:4318",
   REDIS_URL: "redis://localhost:6379",
+  S3_ACCESS_KEY: "access",
+  S3_BUCKET: "acme-files",
+  S3_PUBLIC_URL: "https://cdn.acme.test",
+  S3_REGION: "us-east-1",
+  S3_SECRET_KEY: "secret",
 };
 
 const issuesOf = (source: NodeJS.ProcessEnv): EnvValidationIssue[] =>
@@ -83,6 +88,8 @@ describe("parseEnv", () => {
       RATE_LIMIT_DEFAULT_TTL_MS: 60_000,
       RATE_LIMIT_ORG_DEFAULT_RPM: 600,
       RUN_WORKERS_IN_API: true,
+      S3_ENDPOINT: "http://localhost:9000",
+      S3_FORCE_PATH_STYLE: true,
       WORKER_PORT: 3100,
     });
   });
@@ -136,6 +143,9 @@ describe("parseEnv", () => {
       "JWT_PREVIOUS_PUBLIC_KEYS",
       `${JWT_ENV.JWT_KEY_ID}:${OTHER_JWT_ENV.JWT_PUBLIC_KEY}`,
     ],
+    ["S3_ENDPOINT", "localhost:9000"],
+    ["S3_FORCE_PATH_STYLE", "maybe"],
+    ["S3_PUBLIC_URL", "ftp://cdn.acme.test"],
     ["JWT_ACCESS_EXPIRES_IN", "900"],
     ["JWT_ACCESS_EXPIRES_IN", "1500ms"],
     ["JWT_REFRESH_EXPIRES_IN", "1week"],
@@ -161,7 +171,39 @@ describe("parseEnv", () => {
       "MONGODB_URI",
       "OTEL_EXPORTER_OTLP_ENDPOINT",
       "REDIS_URL",
+      "S3_ACCESS_KEY",
+      "S3_BUCKET",
+      "S3_PUBLIC_URL",
+      "S3_REGION",
+      "S3_SECRET_KEY",
     ]);
+  });
+
+  it.each([
+    "S3_ACCESS_KEY",
+    "S3_BUCKET",
+    "S3_PUBLIC_URL",
+    "S3_REGION",
+    "S3_SECRET_KEY",
+  ])("says where to find a missing or empty %s", (key) => {
+    for (const value of [undefined, ""]) {
+      expect(issuesOf({ ...VALID, [key]: value })).toEqual([
+        { key, message: expect.stringContaining(".env.example") },
+      ]);
+    }
+  });
+
+  it("defaults to AWS S3 and drops the final slash of the public URL", () => {
+    const { value } = parseEnv({
+      ...VALID,
+      S3_PUBLIC_URL: "https://cdn.acme.test/files/",
+    });
+
+    expect(value).toMatchObject({
+      S3_FORCE_PATH_STYLE: false,
+      S3_PUBLIC_URL: "https://cdn.acme.test/files",
+    });
+    expect(value).not.toHaveProperty("S3_ENDPOINT");
   });
 
   it.each([
@@ -255,6 +297,12 @@ describe("parseEnv", () => {
       REDIS_KEY_NAMESPACE: "",
       REDIS_URL: "redis://localhost:6379",
       RUN_WORKERS_IN_API: false,
+      S3_ACCESS_KEY: "access",
+      S3_BUCKET: "acme-files",
+      S3_FORCE_PATH_STYLE: false,
+      S3_PUBLIC_URL: "https://cdn.acme.test",
+      S3_REGION: "us-east-1",
+      S3_SECRET_KEY: "secret",
       TRUST_PROXY: false,
       WORKER_PORT: 3100,
     });

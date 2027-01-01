@@ -143,6 +143,9 @@ describe("pnpm init:project --name acme-cloud", () => {
     expect(packageJson).toMatchObject({ name: "acme-cloud", version: "0.1.0" });
     expect(read(dir, ".env.example")).toContain('APP_NAME="Acme Cloud"');
     expect(read(dir, ".env.example")).toContain("S3_BUCKET=acme-cloud-files");
+    expect(read(dir, ".env.example")).toContain(
+      "S3_PUBLIC_URL=http://localhost:9000/acme-cloud-files"
+    );
     // Runtime role and both PostgreSQL URLs follow the slug (ADR-0031).
     expect(read(dir, ".env.example")).toContain(
       "POSTGRES_APP_USER=acme-cloud_app"

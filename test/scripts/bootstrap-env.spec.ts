@@ -26,6 +26,11 @@ const VALID_ENV = {
   NODE_ENV: "test",
   OTEL_EXPORTER_OTLP_ENDPOINT: "http://localhost:4318",
   REDIS_URL: "redis://localhost:6379",
+  S3_ACCESS_KEY: "access",
+  S3_BUCKET: "acme-files",
+  S3_PUBLIC_URL: "https://cdn.acme.test",
+  S3_REGION: "us-east-1",
+  S3_SECRET_KEY: "secret",
 };
 
 let buildDir = "";

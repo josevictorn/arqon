@@ -22,6 +22,11 @@ const VALID_ENV = {
   // Nothing listens here: the SDK never gets to export (no span is created).
   OTEL_EXPORTER_OTLP_ENDPOINT: "http://127.0.0.1:9",
   REDIS_URL: "redis://localhost:6379",
+  S3_ACCESS_KEY: "access",
+  S3_BUCKET: "acme-files",
+  S3_PUBLIC_URL: "https://cdn.acme.test",
+  S3_REGION: "us-east-1",
+  S3_SECRET_KEY: "secret",
 };
 
 /** The libraries whose instrumentation needs them loaded after the SDK. */

@@ -45,8 +45,9 @@ const MONGO_PATCH_ONLY =
 const NESTJS_GROUP =
   /^ {6}nestjs:\s*\n\s+patterns: \[ "@nestjs\/\*", "fastify", "@fastify\/\*" \]/mu;
 const CATCH_ALL_NPM_GROUP = /^ {6}npm:\s*\n\s+patterns: \[ "\*" \]/mu;
-// Only `core`: events ride a queue in PostgreSQL, no broker (ADR-0039).
-const INFRA_PROFILES = /--profile core (?:up|ps|logs)\b/u;
+// No broker: events ride a queue in PostgreSQL (ADR-0039). Storage: T5.02.
+const INFRA_PROFILES =
+  /compose --profile core --profile mail-storage (?:up|ps|logs)\b/u;
 const DUMP_INFRA_LOGS =
   /name: Dump infra logs\s*\n\s+if: failure\(\)\s*\n\s+run: \|\s*\n(?<script>(?:\s{10}.+\n?)+)/u;
 const runs = (command: string) =>
@@ -99,7 +100,7 @@ describe(".github/workflows/ci.yml", () => {
     expect(verify).toMatch(runs("verify"));
   });
 
-  it("integration starts only the `core` profile (ADR-0039)", () => {
+  it("integration starts the `core` and `mail-storage` profiles (T5.02)", () => {
     // `pnpm infra:up` is the CI step and the local command alike.
     expect(PACKAGE_JSON.scripts["infra:up"]).toMatch(INFRA_PROFILES);
   });

@@ -11,6 +11,8 @@ Toda chamada para fora da aplicação (Gateways de Pagamento, ERPs, APIs governa
 
 > **Pagamento ([ADR-0043](../decisions/0043-contrato-do-payment-gateway.md)):** todo método do `PaymentGateway` devolve `Either`, a `idempotencyKey` vem do use case, e as tentativas automáticas do SDK ficam desligadas: só o `@Resilient` repete.
 
+> **Storage ([ADR-0045](../decisions/0045-url-publica-de-arquivos-e-erros-do-storage.md)):** o cliente envia o arquivo direto ao bucket, por uma URL pré-assinada do `StorageGateway` que fixa tipo e tamanho. `createUploadUrl` e `getPublicUrl` são cálculos locais, sem `@Resilient`. Só o prefixo `avatars/` é legível sem credencial.
+
 ## 6.2. Pipeline de Resiliência (`cockatiel` + decorator `@Resilient`)
 Nenhuma chamada HTTP externa é feita "crua". Aplicamos políticas compostas via `@Resilient('<integration>')` na seguinte ordem:
 

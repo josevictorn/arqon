@@ -1,6 +1,7 @@
 # Local infrastructure — ADR-0011 (profiles) + ADR-0021 (RustFS).
 #
-#   pnpm infra:up        -> profile `core` (postgres, mongodb, redis)
+#   pnpm infra:up        -> profiles `core` (postgres, mongodb, redis)
+#                           and `mail-storage` (mailpit, rustfs)
 #   pnpm infra:up:full   -> profile `full` (everything)
 #   docker compose --profile mail-storage up -d --wait   (any single profile)
 #
@@ -122,7 +123,7 @@ services:
     volumes:
       - rustfs-data:/data
       - ./docker/storage/ensure-bucket.sh:/docker/ensure-bucket.sh:ro
-    # Healthy = API up AND bucket S3_BUCKET exists (no one-shot job: see script).
+    # Healthy = API up AND bucket S3_BUCKET exists with its policy (no one-shot job: see script).
     healthcheck:
       test: [ "CMD", "sh", "/docker/ensure-bucket.sh" ]
       interval: 5s

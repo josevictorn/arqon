@@ -37,7 +37,7 @@ Requisitos: Docker com Compose v2 e ~4 GB de RAM livres para o profile `full`. O
 
 ```bash
 cp .env.example .env     # opcional: sem .env os defaults do compose são usados
-pnpm infra:up            # profile core (postgres, mongodb, redis)
+pnpm infra:up            # profiles core (postgres, mongodb, redis) e mail-storage (mailpit, rustfs)
 pnpm infra:up:full       # todos os profiles
 pnpm infra:down          # para tudo, mantendo os volumes
 pnpm infra:reset         # para tudo e APAGA os volumes (dados locais)
@@ -56,11 +56,13 @@ docker compose --profile mail-storage up -d --wait   # um profile específico
 | `observability` | `grafana/otel-lgtm` | `3001` (Grafana), `4317` (OTLP gRPC), `4318` (OTLP HTTP) | <http://localhost:3001> · `admin` / `admin` · dashboard *Application → APM overview* |
 
 - O nome do projeto Docker vem de `APP_SLUG` (containers e volumes ficam prefixados), e todas as portas do host podem ser trocadas pelas variáveis `*_PORT` do `.env`, permitindo rodar vários projetos derivados do boilerplate ao mesmo tempo ([ADR-0012](./docs/decisions/0012-inicializacao-de-novos-projetos.md)).
-- O bucket `S3_BUCKET` é criado automaticamente pelo healthcheck do `rustfs` ([`docker/storage/ensure-bucket.sh`](./docker/storage/ensure-bucket.sh)): o serviço só fica `healthy` quando o bucket existe.
+- O bucket `S3_BUCKET` é criado automaticamente pelo healthcheck do `rustfs` ([`docker/storage/ensure-bucket.sh`](./docker/storage/ensure-bucket.sh)): o serviço só fica `healthy` quando o bucket existe. O script também libera a leitura anônima só do prefixo `avatars/` ([ADR-0045](./docs/decisions/0045-url-publica-de-arquivos-e-erros-do-storage.md)). Trocou `S3_PORT` ou `S3_BUCKET`? Ajuste também `S3_ENDPOINT` e `S3_PUBLIC_URL`.
 - Não há broker: os Integration Events são entregues por uma fila no próprio PostgreSQL ([ADR-0039](./docs/decisions/0039-entrega-de-integration-events-por-fila-no-postgres.md)). Quem tinha o Redpanda de antes da T4.08 pode apagar o volume órfão: `docker volume rm <APP_SLUG>_redpanda-data`.
 - O PostgreSQL tem dois papéis ([ADR-0031](./docs/decisions/0031-papel-de-runtime-postgres-sem-bypassrls.md)): o owner (`POSTGRES_USER`) só roda migrations via `DATABASE_MIGRATION_URL`; a aplicação e os testes conectam com `POSTGRES_APP_USER` (`NOSUPERUSER NOBYPASSRLS`, só DML) via `DATABASE_URL`, para que o RLS valha. O papel é criado por [`docker/postgres/init-app-role.sh`](./docker/postgres/init-app-role.sh).
 
 #### Troubleshooting
+
+- **A API não sobe e aponta variáveis `S3_*`:** um `.env` anterior à T5.02 não as tem. Copie as linhas `S3_*` do `.env.example`.
 
 - **`password authentication failed for user "<slug>_app"` ou `role "<slug>_app" does not exist`:** o papel de runtime é criado pelo script de init do PostgreSQL, que **só roda com o volume vazio**. Volumes criados antes da T3.05a (ou após trocar `POSTGRES_APP_USER`/`POSTGRES_APP_PASSWORD`) não têm o papel: rode `pnpm infra:reset && pnpm infra:up && pnpm db:deploy` (apaga os dados locais).
 
