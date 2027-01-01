@@ -13,6 +13,8 @@ Toda chamada para fora da aplicação (Gateways de Pagamento, ERPs, APIs governa
 
 > **Storage ([ADR-0045](../decisions/0045-url-publica-de-arquivos-e-erros-do-storage.md)):** o cliente envia o arquivo direto ao bucket, por uma URL pré-assinada do `StorageGateway` que fixa tipo e tamanho. `createUploadUrl` e `getPublicUrl` são cálculos locais, sem `@Resilient`. Só o prefixo `avatars/` é legível sem credencial.
 
+> **E-mail ([ADR-0044](../decisions/0044-envio-e-templates-de-email.md)):** o módulo escolhe um template do catálogo tipado, o idioma e os argumentos; o `MailGateway` monta e envia. Endereço recusado vira `Left(MailRejectedError)`; credencial SMTP recusada é falha de configuração e lança. Com login e sem `SMTP_SECURE`, o adapter exige STARTTLS.
+
 ## 6.2. Pipeline de Resiliência (`cockatiel` + decorator `@Resilient`)
 Nenhuma chamada HTTP externa é feita "crua". Aplicamos políticas compostas via `@Resilient('<integration>')` na seguinte ordem:
 

@@ -14,6 +14,7 @@ const VALID = {
   CORS_ORIGINS: "http://a.test,http://b.test",
   DATABASE_URL: "postgresql://user:pass@localhost:5432/acme",
   LOG_LEVEL: "silent",
+  MAIL_FROM: "Acme <no-reply@acme.test>",
   MFA_ENCRYPTION_KEY: generateMfaEncryptionKey(),
   MONGODB_URI: "mongodb://localhost:27017/acme",
   NODE_ENV: "test",
@@ -25,6 +26,8 @@ const VALID = {
   S3_PUBLIC_URL: "https://cdn.acme.test",
   S3_REGION: "us-east-1",
   S3_SECRET_KEY: "secret",
+  SMTP_HOST: "smtp.acme.test",
+  SMTP_PORT: "587",
 } as const;
 
 const stubEnv = (env: Record<string, string>) => {

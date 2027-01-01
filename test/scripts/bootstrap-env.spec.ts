@@ -21,6 +21,7 @@ const VALID_ENV = {
   APP_SLUG: "acme-cloud",
   CORS_ORIGINS: "http://localhost:5173",
   DATABASE_URL: "postgresql://user:pass@localhost:5432/acme",
+  MAIL_FROM: "Acme <no-reply@acme.test>",
   MFA_ENCRYPTION_KEY: generateMfaEncryptionKey(),
   MONGODB_URI: "mongodb://localhost:27017/acme",
   NODE_ENV: "test",
@@ -31,6 +32,8 @@ const VALID_ENV = {
   S3_PUBLIC_URL: "https://cdn.acme.test",
   S3_REGION: "us-east-1",
   S3_SECRET_KEY: "secret",
+  SMTP_HOST: "smtp.acme.test",
+  SMTP_PORT: "587",
 };
 
 let buildDir = "";
