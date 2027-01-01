@@ -3,7 +3,7 @@
 - **Status:** Aceito
 - **Data:** 2026-12-30
 - **Aceito em:** 2026-12-30
-- **Atualizado:** 2027-01-01 — adendos com campos que faltavam no contrato (T5.04a) e com o comportamento do Stripe (T5.04b). A decisão não mudou.
+- **Atualizado:** 2027-01-01 — adendos com campos que faltavam no contrato (T5.04a) com o comportamento do Stripe (T5.04b) e com o do Asaas (T5.05). A decisão não mudou.
 - **Decisores:** José Victor
 - **Tasks relacionadas:** T5.04a, T5.04b, T5.05, T7.03, T7.04, T7.05
 - **Docs afetados:** [billing/spec.md](../modules/billing/spec.md) §4.2, [05-integrations-resilience.md](../architecture/05-integrations-resilience.md)
@@ -64,6 +64,19 @@ Comportamento do adapter do Stripe:
 7. **`planCode` é o plano da fatura.** O Stripe copia os metadados da assinatura quando finaliza a fatura, e a cópia não muda mais. Uma fatura antiga paga depois de uma troca traz o plano antigo. Por isso, o `billing` não troca plano nem período por uma fatura com `periodStart` anterior ao `currentPeriodStart` da assinatura (T7.05).
 8. **Fim das retentativas.** A conta do Stripe precisa estar configurada para **cancelar** a assinatura quando as tentativas de cobrança acabam. Com a opção `unpaid`, o Stripe não envia `customer.subscription.deleted`, e a organização ficaria em `PAST_DUE` com as quotas pagas. O adapter não converte `unpaid` em `SUBSCRIPTION_ENDED`, porque a assinatura continuaria viva no Stripe.
 9. **Motivo da recusa.** `PaymentRejectedError` não leva o motivo ao cliente. O código, o parâmetro e o id da requisição do Stripe vão para a linha canônica de log, em `paymentRejection`.
+
+### Adendo (2027-01-01, T5.05)
+
+Comportamento do adapter do Asaas. Foi escrito pela documentação; a conferência no sandbox está pendente (roteiro na [T5.05](../roadmap/tasks/T5.05-asaas-adapter.md)).
+
+1. **Cancelamento no fim do ciclo.** O Asaas não oferece isso. Com `immediately: false`, o adapter deixa a assinatura `INACTIVE` e remove as cobranças pendentes, que o Asaas cria até 40 dias antes. `SUBSCRIPTION_ENDED` **não chega sozinho**: o `billing` chama `cancelSubscription({ immediately: true })` em `currentPeriodEnd` (T7.08). Um atraso não gera cobrança.
+2. **Reativação.** A assinatura volta a `ACTIVE`, com a próxima cobrança no fim do último período cobrado.
+3. **Troca de plano sem pró-rata.** O novo valor vale a partir da próxima cobrança, e `prorationAmountCents` é ignorado. Até lá, um upgrade não é cobrado. As cobranças pendentes, com o valor antigo, são removidas depois que o Asaas aceita a troca.
+4. **Ligação com a organização.** O `externalReference` leva `<organizationId>:<intervalo>:<planCode>`. O intervalo está ali porque o webhook não traz o período pago: `periodStart` é o vencimento, e `periodEnd` é o vencimento mais um intervalo. Cobrança de assinatura sem `externalReference` lança `PaymentConfigurationError`, para não perder um pagamento em silêncio; com o de outro sistema, vira `IGNORED`.
+5. **Eventos.** `PAYMENT_CONFIRMED` é `INVOICE_PAID`, `PAYMENT_OVERDUE` é `INVOICE_PAYMENT_FAILED` e `SUBSCRIPTION_DELETED` é `SUBSCRIPTION_ENDED`. `PAYMENT_RECEIVED` é ignorado: chega para a mesma cobrança de cartão cerca de 32 dias depois. O checkout só aceita cartão.
+6. **Sem chave de idempotência.** O Asaas não documenta uma, então o adapter não envia `idempotencyKey`. Cada alteração lê o estado atual e pode ser repetida.
+7. **Fim das retentativas.** Não há evento documentado para isso. O `billing` precisa de um prazo para encerrar uma assinatura `PAST_DUE` no Asaas (T7.08).
+8. **Horários.** O Asaas envia datas sem fuso. O adapter assume o horário de Brasília.
 
 ## Consequências
 

@@ -117,7 +117,7 @@ Erros da integração de pagamento (`src/integrations/payment/contracts/payment.
 |---|---|---|---|
 | `CreateCheckoutSessionCommand` | `{ organizationId, planCode, currency, provider: 'stripe' \| 'asaas', successUrl, cancelUrl, ability }` | CASL `update Subscription`; INV-06; resolve provedor na `PaymentGatewayFactory`; cria sessão para o plano `FLAT_RATE` (`quantity: 1`) e retorna `{ checkoutUrl, sessionId }` | — |
 | `ChangeSubscriptionPlanCommand` | `{ organizationId, targetPlanCode, ability }` | CASL `update Subscription`; INV-05 (valida se `currentMembers <= targetPlan.quotas.max_members`), INV-06; calcula pró-rata via `ProrationCalculatorDomainService`; atualiza plano no gateway externo e na `Subscription` local; invalida cache Redis `billing:entitlements:{orgId}` | `billing.subscription.updated.v1` |
-| `CancelSubscriptionCommand` | `{ organizationId, ability }` | CASL `update Subscription`; INV-07; agenda cancelamento para o fim do ciclo no gateway externo; marca `cancelAtPeriodEnd = true` | `billing.subscription.updated.v1` |
+| `CancelSubscriptionCommand` | `{ organizationId, ability }` | CASL `update Subscription`; INV-07; agenda cancelamento para o fim do ciclo no gateway externo; marca `cancelAtPeriodEnd = true`. No Asaas, quem encerra a assinatura em `currentPeriodEnd` é o job da T7.08 (ADR-0043) | `billing.subscription.updated.v1` |
 | `ReactivateSubscriptionCommand` | `{ organizationId, ability }` | CASL `update Subscription`; INV-07; remove cancelamento agendado no gateway externo; marca `cancelAtPeriodEnd = false` | `billing.subscription.updated.v1` |
 | `ProcessPaymentWebhookCommand` | `{ provider: 'stripe' \| 'asaas', rawBody: Buffer, signatureHeader: string }` | `@Public()`; INV-03 (valida assinatura + tabela `payment_webhook_events`); traduz payload via ACL:<br/>• `INVOICE_PAID`: grava `Invoice` (`PAID`), ativa/renova `Subscription`, invalida Redis. Se `periodStart` for anterior ao `currentPeriodStart` da `Subscription`, só grava a `Invoice`: não muda plano nem período (ADR-0043).<br/>• `INVOICE_PAYMENT_FAILED`: grava `Invoice` (`FAILED`), marca `Subscription` como `PAST_DUE`.<br/>• `SUBSCRIPTION_ENDED`: reverte `Subscription` para o plano `isDefaultFree: true`, invalida Redis. | • `billing.invoice.paid.v1` + `billing.subscription.updated.v1`<br/>• `billing.invoice.payment_failed.v1` + `billing.subscription.updated.v1`<br/>• `billing.subscription.updated.v1` |
 
@@ -236,14 +236,17 @@ export interface UpdateSubscriptionPlanInput extends IdempotentInput {
   /** `null` for a provider without a price catalog. */
   readonly newExternalPriceId: string | null;
   readonly newPlanCode: string;
-  /** Not used by Stripe, which computes the proration itself. */
+  /** Not used by Stripe, which computes it, nor by Asaas, which has none. */
   readonly prorationAmountCents?: number;
   readonly quantity: number;
 }
 
 export interface CancelSubscriptionInput extends IdempotentInput {
   readonly externalSubscriptionId: string;
-  /** `false` keeps it active until the end of the paid period. */
+  /**
+   * `false` keeps it active until the end of the paid period. Asaas only stops
+   * the charges: the billing cancels it for real at that date (ADR-0043).
+   */
   readonly immediately: boolean;
 }
 

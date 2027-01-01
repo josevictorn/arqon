@@ -96,6 +96,9 @@ const MAIL_FROM_PATTERN =
 /** Added in T5.03b, for the same reason. */
 const APP_WEB_URL_MESSAGE =
   "Required: base URL of the frontend; copy APP_WEB_URL from .env.example";
+const ASAAS_WEBHOOK_TOKEN_PATTERN = /^\S{32,255}$/u;
+const ASAAS_WEBHOOK_TOKEN_MESSAGE =
+  "Expected 32 to 255 characters without spaces";
 const TRAILING_SLASHES = /\/+$/u;
 const MS_PER_SECOND = 1000;
 const HTTP_PROTOCOL = /^https?$/u;
@@ -155,6 +158,14 @@ const emptyAsUnset = <T extends z.ZodType>(schema: T) =>
 
 const paymentCredential = emptyAsUnset(z.string().optional());
 
+/** The rules of Asaas for the token that it sends with each webhook. */
+const asaasWebhookToken = emptyAsUnset(
+  z
+    .string()
+    .regex(ASAAS_WEBHOOK_TOKEN_PATTERN, { error: ASAAS_WEBHOOK_TOKEN_MESSAGE })
+    .optional()
+);
+
 const s3Setting = z.string({ error: S3_MESSAGE }).min(1, { error: S3_MESSAGE });
 
 const jwtKeyIdSchema = z
@@ -200,7 +211,7 @@ export const envSchema = z
         .transform((url) => url.replace(TRAILING_SLASHES, ""))
         .optional()
     ),
-    ASAAS_WEBHOOK_TOKEN: paymentCredential,
+    ASAAS_WEBHOOK_TOKEN: asaasWebhookToken,
     CORS_ORIGINS: commaSeparated(z.url({ protocol: HTTP_PROTOCOL })),
     /**
      * Direct connection for the `LISTEN` of the delivery worker (ADR-0039);

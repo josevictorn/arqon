@@ -174,6 +174,9 @@ describe("parseEnv", () => {
     ["MAIL_FROM", "Acme\r\nBcc: x <a@acme.test>"],
     ["PAYMENT_DEFAULT_PROVIDER", "paypal"],
     ["ASAAS_BASE_URL", "ftp://api.asaas.test"],
+    ["ASAAS_WEBHOOK_TOKEN", "a".repeat(31)],
+    ["ASAAS_WEBHOOK_TOKEN", "a".repeat(256)],
+    ["ASAAS_WEBHOOK_TOKEN", `${"a".repeat(32)} ${"b".repeat(32)}`],
     ["JWT_ACCESS_EXPIRES_IN", "900"],
     ["JWT_ACCESS_EXPIRES_IN", "1500ms"],
     ["JWT_REFRESH_EXPIRES_IN", "1week"],
@@ -276,6 +279,17 @@ describe("parseEnv", () => {
           message: expect.stringContaining("PAYMENT_DEFAULT_PROVIDER"),
         }))
       );
+    }
+  );
+
+  it.each([32, 255])(
+    "takes an ASAAS_WEBHOOK_TOKEN of %i characters",
+    (size) => {
+      const ASAAS_WEBHOOK_TOKEN = "a".repeat(size);
+
+      expect(parseEnv({ ...VALID, ASAAS_WEBHOOK_TOKEN }).value).toMatchObject({
+        ASAAS_WEBHOOK_TOKEN,
+      });
     }
   );
 

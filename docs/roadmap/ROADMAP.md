@@ -135,7 +135,7 @@ flowchart LR
 | [T5.03b](./tasks/T5.03b-mail-templates-i18n.md) | Templates de e-mail transacionais em `en` e `pt-BR` | T5.03a, T3.03 | 0044 | ✅ |
 | [T5.04a](./tasks/T5.04a-payment-gateway-contract.md) | Contrato `PaymentGateway`, factory e `FakePaymentGateway` | T3.10 | 0005, 0035, 0043 | ✅ |
 | [T5.04b](./tasks/T5.04b-stripe-adapter.md) | Adapter do Stripe e ACL | T5.04a | 0005, 0035, 0043 | ✅ |
-| [T5.05](./tasks/T5.05-asaas-adapter.md) | Adapter do Asaas e ACL | T5.04a | 0005, 0035, 0043 | 📝 |
+| [T5.05](./tasks/T5.05-asaas-adapter.md) | Adapter do Asaas e ACL | T5.04a | 0005, 0035, 0043 | 👀 |
 | [T5.06a](./tasks/T5.06a-jwt-auth-guard.md) | `JwtAuthGuard` global, `@Public()` e `@CurrentUser()` | T5.01b, T3.07 | 0015, 0016, 0029, 0042 | 📝 |
 | [T5.06b](./tasks/T5.06b-tenant-context-guard.md) | `TenantContextGuard` e `@CurrentTenant()` | T5.06a | 0016, 0017, 0042 | 📝 |
 | [T5.06c](./tasks/T5.06c-casl-policies-guard.md) | `TenantAbilityFactory`, `@CheckPolicies()` e `PoliciesGuard` (CASL) | T5.06b | 0010, 0016, 0017, 0042 | 📝 |
@@ -170,6 +170,7 @@ PRD: [billing/prd.md](../modules/billing/prd.md) · Spec: [billing/spec.md](../m
 | T7.05 | `ProcessPaymentWebhookCommand` (assinatura criptográfica + idempotência `payment_webhook_events` + emissão de `billing.invoice.paid.v1`, `billing.invoice.payment_failed.v1` e `billing.subscription.updated.v1`) | T7.02, T5.05 | 0018 | ☐ |
 | T7.06 | `BillingOverviewProjector` + `GetBillingOverviewQuery` | T7.02 | 0018, 0039 | ☐ |
 | T7.07 | `BillingFacade` (`checkFeatureQuota`, `hasFeatureFlag`, `getOrganizationRateLimitRpm` com cache Redis) | T7.02 | 0018 | ☐ |
+| T7.08 | Job de encerramento no Asaas: `cancelSubscription({ immediately: true })` em `currentPeriodEnd` quando `cancelAtPeriodEnd`, e prazo máximo de `PAST_DUE` | T7.04, T7.05 | 0043 | ☐ |
 
 ## F8 — Módulo `tenancy`
 

@@ -46,14 +46,17 @@ export interface UpdateSubscriptionPlanInput extends IdempotentInput {
   /** `null` for a provider without a price catalog. */
   readonly newExternalPriceId: string | null;
   readonly newPlanCode: string;
-  /** Not used by Stripe, which computes the proration itself. */
+  /** Not used by Stripe, which computes it, nor by Asaas, which has none. */
   readonly prorationAmountCents?: number;
   readonly quantity: number;
 }
 
 export interface CancelSubscriptionInput extends IdempotentInput {
   readonly externalSubscriptionId: string;
-  /** `false` keeps it active until the end of the paid period. */
+  /**
+   * `false` keeps it active until the end of the paid period. Asaas only stops
+   * the charges: the billing cancels it for real at that date (ADR-0043).
+   */
   readonly immediately: boolean;
 }
 
