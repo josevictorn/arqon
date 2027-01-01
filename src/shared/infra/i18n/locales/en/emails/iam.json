@@ -1,0 +1,40 @@
+{
+  "account_deletion_canceled": {
+    "body": "The deletion of your {appName} account was canceled. Nothing was lost.",
+    "not_you": "If you did not do this, change your password right away.",
+    "status": "Active",
+    "subject": "Your account deletion was canceled",
+    "title": "Your account is active again"
+  },
+  "account_deletion_requested": {
+    "action": "Sign in and cancel",
+    "body": "We received a request to delete your {appName} account. It will be permanently deleted on the date below.",
+    "how_to_cancel": "Changed your mind, or was it not you? Sign in before this date and choose to cancel the deletion.",
+    "irreversible": "After this date, the account cannot be recovered.",
+    "scheduled_for": "Deletion date",
+    "status": "Scheduled",
+    "subject": "Your account is scheduled for deletion",
+    "title": "Your account will be deleted"
+  },
+  "email_verification": {
+    "action": "Confirm e-mail",
+    "body": "Confirm your e-mail address to start using {appName}.",
+    "not_you": "If you did not create this account, ignore this message.",
+    "subject": "Confirm your e-mail address",
+    "title": "Confirm your e-mail"
+  },
+  "mfa_email_otp": {
+    "body": "Use this code to finish signing in to {appName}:",
+    "never_share": "Never share this code with anyone.",
+    "not_you": "If you are not trying to sign in, someone may know your password. Change it right away.",
+    "subject": "Your {appName} verification code",
+    "title": "Confirm your sign-in"
+  },
+  "password_reset": {
+    "action": "Reset password",
+    "body": "We received a request to reset the password of your {appName} account.",
+    "not_you": "If you did not ask for this, ignore this message. Your password stays the same.",
+    "subject": "Reset your password",
+    "title": "Reset your password"
+  }
+}

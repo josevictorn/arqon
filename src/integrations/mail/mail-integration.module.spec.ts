@@ -23,16 +23,22 @@ import { NodemailerAdapter } from "./providers/smtp/nodemailer.adapter";
 const MESSAGE: SendMailInput = {
   args: { recipientName: "Secret Name" },
   locale: "en",
-  template: "system.test_message",
+  template: "iam.account_deletion_canceled",
   to: "ana@acme.test",
 };
-const PRIVATE_DATA = ["ana@acme.test", "Secret Name", "Test message"];
+const PRIVATE_DATA = [
+  "ana@acme.test",
+  "Secret Name",
+  "Your account deletion was canceled",
+];
 /** 1 attempt + 3 retries of the policy. */
 const POLICY_ATTEMPTS = 4;
 
 const testEnvModule = (port: number, logs: LogCapture, extra: Partial<Env>) => {
   const env = new EnvService({
+    APP_NAME: "Acme",
     APP_SLUG: "acme",
+    APP_WEB_URL: "https://acme.test",
     CORS_ORIGINS: [] as string[],
     JWT_PREVIOUS_PUBLIC_KEYS: [] as Env["JWT_PREVIOUS_PUBLIC_KEYS"],
     MAIL_FROM: "Acme <no-reply@acme.test>",
@@ -198,7 +204,10 @@ describe("MailIntegrationModule", () => {
   });
 
   it.each([
-    ["a 4xx", "451 <ana@acme.test> try again: Test message"],
+    [
+      "a 4xx",
+      "451 <ana@acme.test> try again: Your account deletion was canceled",
+    ],
     ["a refused login", "530 <ana@acme.test> log in first"],
   ])(
     "keeps private data out of the error and the log of %s",

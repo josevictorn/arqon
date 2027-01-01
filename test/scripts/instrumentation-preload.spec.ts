@@ -14,6 +14,7 @@ const VALID_ENV = {
   ...generateJwtEnv(),
   APP_NAME: "Acme Cloud",
   APP_SLUG: "acme-cloud",
+  APP_WEB_URL: "https://app.acme.test",
   CORS_ORIGINS: "http://localhost:5173",
   DATABASE_URL: "postgresql://user:pass@localhost:5432/acme",
   MAIL_FROM: "Acme <no-reply@acme.test>",

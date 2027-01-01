@@ -160,6 +160,21 @@ describe("findLocaleProblems", () => {
     ).toEqual(['"errors.x.b" is missing in pt-BR']);
   });
 
+  it("reports an e-mail text that exists only in pt-BR", () => {
+    expect(
+      findLocaleProblems(
+        {
+          en: loadDictionary("en"),
+          "pt-BR": new Map([
+            ...loadDictionary("pt-BR"),
+            ["emails.iam.only_here", "Só aqui"],
+          ]),
+        },
+        []
+      )
+    ).toEqual(['"emails.iam.only_here" is missing in en']);
+  });
+
   it("reports an i18nKey from the code without translation", () => {
     expect(
       findLocaleProblems({ en: ok, "pt-BR": ok }, [

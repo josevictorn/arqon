@@ -64,7 +64,7 @@ docker compose --profile mail-storage up -d --wait   # um profile específico
 
 - **A API não sobe e aponta variáveis `S3_*`:** um `.env` anterior à T5.02 não as tem. Copie as linhas `S3_*` do `.env.example`.
 
-- **A API não sobe e aponta `SMTP_HOST`, `SMTP_PORT` ou `MAIL_FROM`:** são obrigatórias desde a T5.03a. Copie-as do `.env.example`.
+- **A API não sobe e aponta `SMTP_HOST`, `SMTP_PORT`, `MAIL_FROM` ou `APP_WEB_URL`:** são obrigatórias desde a T5.03a, e `APP_WEB_URL` (URL do frontend, usada nos links dos e-mails) desde a T5.03b. Copie-as do `.env.example`.
 
 - **`password authentication failed for user "<slug>_app"` ou `role "<slug>_app" does not exist`:** o papel de runtime é criado pelo script de init do PostgreSQL, que **só roda com o volume vazio**. Volumes criados antes da T3.05a (ou após trocar `POSTGRES_APP_USER`/`POSTGRES_APP_PASSWORD`) não têm o papel: rode `pnpm infra:reset && pnpm infra:up && pnpm db:deploy` (apaga os dados locais).
 

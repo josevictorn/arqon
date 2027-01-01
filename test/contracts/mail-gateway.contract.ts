@@ -18,7 +18,7 @@ const ADDRESS = "ana@acme.test";
 const messageTo = (to: string, locale = "en"): SendMailInput => ({
   args: { recipientName: "Ana" },
   locale,
-  template: "system.test_message",
+  template: "iam.account_deletion_canceled",
   to,
 });
 
