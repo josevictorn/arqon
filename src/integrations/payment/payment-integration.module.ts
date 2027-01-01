@@ -4,10 +4,11 @@ import {
   PAYMENT_GATEWAYS,
   PaymentGatewayFactory,
 } from "./factories/payment-gateway.factory";
+import { AsaasPaymentAdapter } from "./providers/asaas/asaas-payment.adapter";
 import { StripePaymentAdapter } from "./providers/stripe/stripe-payment.adapter";
 
 /**
- * Payment providers (T5.04a, T5.04b). Not global: the module that needs the factory
+ * Payment providers (T5.04a, T5.04b, T5.05). Not global: the module that needs the factory
  * imports it. Needs `EnvModule` and `LoggingModule`.
  */
 @Module({
@@ -15,10 +16,10 @@ import { StripePaymentAdapter } from "./providers/stripe/stripe-payment.adapter"
   providers: [
     PaymentGatewayFactory,
     StripePaymentAdapter,
+    AsaasPaymentAdapter,
     {
-      inject: [StripePaymentAdapter],
+      inject: [StripePaymentAdapter, AsaasPaymentAdapter],
       provide: PAYMENT_GATEWAYS,
-      // The Asaas one arrives in T5.05.
       useFactory: (...gateways: PaymentGateway[]) => gateways,
     },
   ],
