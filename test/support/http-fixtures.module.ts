@@ -23,6 +23,7 @@ import {
 } from "@/shared/core/errors/common-errors";
 import type { DomainError } from "@/shared/core/errors/domain-error";
 import { type Either, left, right } from "@/shared/core/logic/either";
+import { CheckPolicies } from "@/shared/infra/auth/casl/check-policies.decorator";
 import {
   CurrentTenant,
   type CurrentTenantContext,
@@ -295,6 +296,42 @@ class TenancyFixturesController {
   }
 }
 
+/** Counts the handlers of the policies e2e that did run. */
+@Injectable()
+export class PoliciesProbe {
+  handled = 0;
+}
+
+/** Routes of the policies e2e (T5.06c): the controller and a method demand. */
+@Controller(`${FIXTURES_PREFIX}/policies`)
+@CheckPolicies((ability) => ability.can("read", "Invite"))
+class PoliciesFixturesController {
+  constructor(private readonly probe: PoliciesProbe) {}
+
+  @Get("read")
+  read(): { ok: true } {
+    return this.handle();
+  }
+
+  @Get("delete")
+  @CheckPolicies((ability) => ability.can("delete", "Invite"))
+  delete(): { ok: true } {
+    return this.handle();
+  }
+
+  /** A mistake on purpose: a public route has no tenant. */
+  @Get("public")
+  @Public()
+  open(): { ok: true } {
+    return this.handle();
+  }
+
+  private handle(): { ok: true } {
+    this.probe.handled += 1;
+    return { ok: true };
+  }
+}
+
 /** Integration of the fake provider of the resilience e2e (T3.10). */
 export const FAKE_PROVIDER_INTEGRATION = "test.fake-provider";
 
@@ -347,11 +384,12 @@ export const fixedOrganizationRpm = (
     AuthFixturesController,
     HttpFixturesController,
     LoggingFixturesController,
+    PoliciesFixturesController,
     RateLimitFixturesController,
     ResilienceFixturesController,
     TenancyFixturesController,
     TracingFixturesController,
   ],
-  providers: [FakeProviderAdapter, RequestContextProbe],
+  providers: [FakeProviderAdapter, PoliciesProbe, RequestContextProbe],
 })
 export class HttpFixturesModule {}

@@ -1,3 +1,4 @@
+import { subject } from "@casl/ability";
 import type { ExecutionContext } from "@nestjs/common";
 import { Reflector } from "@nestjs/core";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -8,6 +9,7 @@ import { FakeCacheGateway } from "@/test/fakes/fake-cache-gateway";
 import { ManualClock } from "@/test/fakes/fake-clock";
 import { FakeMemberAuthorization } from "@/test/fakes/fake-member-authorization";
 import { FakeRequestContext } from "@/test/fakes/fake-request-context";
+import { TenantAbilityFactory } from "./casl/tenant-ability.factory";
 import { currentTenantOf } from "./current-tenant.decorator";
 import { setAuthenticatedUser } from "./current-user.decorator";
 import { Public } from "./public.decorator";
@@ -102,7 +104,8 @@ describe("TenantContextGuard", () => {
       new Reflector(),
       cache,
       members,
-      requestContext
+      requestContext,
+      new TenantAbilityFactory({ set: vi.fn() })
     );
   });
 
@@ -122,11 +125,49 @@ describe("TenantContextGuard", () => {
     await expect(guard.canActivate(context)).resolves.toBe(true);
 
     expect(requestContext.tenantId).toBe(organizationId);
-    expect(currentTenantOf(undefined, context)).toEqual({ organizationId });
+    expect(currentTenantOf(undefined, context)).toMatchObject({
+      organizationId,
+    });
     // One lower case key, or a revocation would miss the upper case one.
     expect(cache.keys()).toEqual([
       `permissions:org:${organizationId}:user:${userId}`,
     ]);
+  });
+
+  it("gives the ability of the member, on a cache miss and on a hit", async () => {
+    members.addMember({
+      organizationId,
+      rawRules: [
+        {
+          action: "delete",
+          conditions: { createdById: "{{userId}}" },
+          subject: "Invite",
+        },
+      ],
+      userId,
+    });
+
+    const expectAbility = async () => {
+      const context = contextOf({ header: organizationId });
+      await guard.canActivate(context);
+      const { ability } = currentTenantOf(undefined, context);
+      const invite = { createdById: userId, organizationId };
+
+      expect(ability.can("delete", subject("Invite", { ...invite }))).toBe(
+        true
+      );
+      expect(
+        ability.can(
+          "delete",
+          subject("Invite", { ...invite, createdById: fakeUuidV7() })
+        )
+      ).toBe(false);
+      expect(ability.can("read", "Invite")).toBe(false);
+    };
+
+    await expectAbility();
+    await expectAbility();
+    expect(members.calls).toHaveLength(1);
   });
 
   it("denies different ids, even when the user is a member of both", async () => {
@@ -161,7 +202,7 @@ describe("TenantContextGuard", () => {
 
     expect(requestContext.tenantId).toBeNull();
     expect(() => currentTenantOf(undefined, context)).toThrow(
-      "@CurrentTenant() on TenantController.locked"
+      "@CurrentTenant() or @CheckPolicies() on TenantController.locked"
     );
   });
 

@@ -7,6 +7,7 @@ import {
 import { APP_GUARD } from "@nestjs/core";
 import { CryptographyModule } from "@/integrations/cryptography/cryptography.module";
 import { MemberAuthorizationPort } from "@/shared/application/auth/member-authorization.port";
+import { TenantAbilityFactory } from "./casl/tenant-ability.factory";
 import { DenyMemberAuthorization } from "./deny-member-authorization";
 import { JwtAuthGuard } from "./jwt-auth.guard";
 import { SessionRevocationModule } from "./session-revocation.module";
@@ -43,6 +44,7 @@ export class AuthModule {
         { provide: APP_GUARD, useClass: JwtAuthGuard },
         { provide: APP_GUARD, useClass: TenantContextGuard },
         { provide: MemberAuthorizationPort, useClass: memberAuthorization },
+        TenantAbilityFactory,
       ],
     };
   }

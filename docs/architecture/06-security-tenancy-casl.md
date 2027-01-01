@@ -109,55 +109,47 @@ Exemplo do JSON compilado salvo no banco para um cargo customizado `"Financeiro 
 
 ### 4. Hidratação em Runtime pelo `TenantAbilityFactory` (< 1ms via Redis)
 - Como um membro pode possuir **1 ou múltiplos cargos**, o sistema faz a união (`flatMap`) das regras de todos os cargos daquele membro e armazena no **Redis** (`permissions:org:${orgId}:user:${userId}`).
-- O `TenantAbilityFactory` interpola os placeholders dinâmicos (`{{userId}}`), força o escopo `{ organizationId }` em todas as regras (impedindo vazamento Cross-Tenant) e instancia o `MongoAbility` do CASL sem nenhum `if/else` fixo no código:
+- O [`TenantAbilityFactory`](../../src/shared/infra/auth/casl/tenant-ability.factory.ts) transforma essas regras na `ability` do CASL, sem nenhum `if/else` de cargo no código. O `TenantContextGuard` o chama a cada requisição com tenant, e o controller recebe o resultado em `@CurrentTenant()`. Para cada regra, ele:
+  1. **Valida o formato:** só `action`, `subject` e `conditions`, com igualdade (texto, número ou booleano), `$in` e `$lte`. Qualquer outra coisa (placeholder desconhecido, outro operador, `inverted`, `fields`) descarta a regra **inteira**, que deixa de conceder acesso. Ignorar só a parte desconhecida ampliaria a permissão. A quantidade descartada vai à linha canônica (`droppedPermissionRules`).
+  2. **Troca `{{userId}}`**, também dentro de `$in`.
+  3. **Protege o `$lte`:** para o CASL, um atributo ausente, `null` ou que não é número satisfaz `$lte`. A factory acrescenta `$gte: -Infinity` e `$ne: null`, e esses casos são negados.
+  4. **Força `organizationId` por último**, sobrescrevendo o que a regra trouxer: nem `manage all` alcança outra organização.
 
 ```typescript
-// src/shared/infra/auth/casl/tenant-ability.factory.ts
-import { createMongoAbility, RawRuleOf } from '@casl/ability'
-
-@Injectable()
-export class TenantAbilityFactory {
-  createForMember(context: {
-    userId: string
-    organizationId: string
-    rawRules: RawPermissionRule[] // União das regras dos cargos (Roles) do membro via Redis/Postgres
-  }): AppAbility {
-    const hydratedRules: RawRuleOf<AppAbility>[] = context.rawRules.map((rule) => ({
-      action: rule.action,
-      subject: rule.subject,
-      inverted: rule.inverted ?? false,
-      fields: rule.fields,
-      conditions: {
-        ...this.interpolateVariables(rule.conditions, context),
-        organizationId: context.organizationId, // Isolamento obrigatório de Tenant
-      },
-    }))
-
-    return createMongoAbility<AppAbility>(hydratedRules)
-  }
-}
+rules.push({
+  action: rule.action,
+  conditions: { ...hydratedConditions, organizationId }, // por último: nenhuma regra o substitui
+  subject: rule.subject,
+})
 ```
 - Sempre que um cargo é editado ou atribuído a um membro (`tenancy.role.updated.v1` / `tenancy.member.roles_updated.v1`), o cache de permissões no Redis é invalidado instantaneamente, trocando a versão da organização depois do commit ([ADR-0046](../decisions/0046-revogacao-sem-corrida-e-limite-de-consultas-de-vinculo.md)).
 
 ### 5. Verificação CASL em 2 Níveis (Guard de Rota vs. Atributo na Entidade Real)
 1. **Nível 1 — Na Porta HTTP (`PoliciesGuard`)**:
-   - Verifica em `~0.5ms` se o usuário possui ao menos permissão geral para tentar a ação (ex: `@CheckPolicies((ability) => ability.can('delete', 'Invite'))`). Se o cargo não puder deletar nenhum convite, já barra com `403 Forbidden` sem consultar o PostgreSQL.
+   - Verifica em `~0.5ms` se o usuário possui ao menos permissão geral para tentar a ação (ex: `@CheckPolicies((ability) => ability.can('delete', 'Invite'))`). Se o cargo não puder deletar nenhum convite, já barra com `403 COMMON.NOT_ALLOWED` sem consultar o PostgreSQL.
+   - Uma regra com condições responde "pode tentar": a decisão final é sempre do nível 2. As políticas do controller e do método precisam passar todas. Sem tenant na requisição, a rota responde `500` (erro de programação, ADR-0042).
 2. **Nível 2 — Dentro do Command (`UseCase`) sobre os Atributos da Entidade**:
-   - Após carregar a entidade do PostgreSQL, o Command passa a instância real para o helper `subject()` do CASL, que avalia automaticamente todas as condições ABAC (`createdById`, `amountCents <= 500000`, `organizationId`):
+   - Após carregar a entidade do PostgreSQL, o Command monta um **objeto simples** com os atributos dela e o passa ao helper `subject()` do CASL, que avalia todas as condições ABAC (`createdById`, `amountCents <= 500000`, `organizationId`). Nunca passe a entidade: o CASL compara valores simples, então um `UniqueEntityID` nunca bate, e `subject()` marca o objeto que recebe. Checar só pelo nome (`ability.can('delete', 'Invite')`) ignora as condições.
+   - **`Organization`:** ela só tem `id`, então monte o subject com `organizationId` igual ao `id`. Sem isso, nem o `Owner` passa.
+   - Exemplo testado: [`test/support/policies-example/`](../../test/support/policies-example/cancel-invite.command.ts).
 
 ```typescript
 // src/modules/tenancy/application/use-cases/commands/cancel-invite.command.ts
 import { subject } from '@casl/ability'
 
 export class CancelInviteCommand {
-  async execute({ inviteId, ability }: CancelInviteInput): Promise<Either<DomainError, void>> {
-    const invite = await this.invitesRepository.findById(inviteId)
-    if (!invite) {
+  async execute({ ability, inviteId, organizationId }: CancelInviteInput): Promise<Either<DomainError, void>> {
+    const invite = await this.invitesRepository.findById({ inviteId, organizationId })
+    if (invite === null) {
       return left(new ResourceNotFoundError('Invite', inviteId))
     }
 
-    // Avalia RBAC + condições ABAC diretamente sobre os atributos da instância real!
-    if (ability.cannot('delete', subject('Invite', invite))) {
+    // Avalia RBAC + condições ABAC sobre os valores simples da entidade
+    const target = subject('Invite', {
+      createdById: invite.createdById.toString(),
+      organizationId: invite.organizationId.toString(),
+    })
+    if (ability.cannot('delete', target)) {
       return left(new NotAllowedError())
     }
 
