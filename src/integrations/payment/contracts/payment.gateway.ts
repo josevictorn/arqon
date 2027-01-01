@@ -46,6 +46,7 @@ export interface UpdateSubscriptionPlanInput extends IdempotentInput {
   /** `null` for a provider without a price catalog. */
   readonly newExternalPriceId: string | null;
   readonly newPlanCode: string;
+  /** Not used by Stripe, which computes the proration itself. */
   readonly prorationAmountCents?: number;
   readonly quantity: number;
 }

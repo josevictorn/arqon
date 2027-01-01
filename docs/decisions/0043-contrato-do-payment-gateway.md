@@ -3,7 +3,7 @@
 - **Status:** Aceito
 - **Data:** 2026-12-30
 - **Aceito em:** 2026-12-30
-- **Atualizado:** 2027-01-01 — adendo com campos que faltavam no contrato. A decisão não mudou.
+- **Atualizado:** 2027-01-01 — adendos com campos que faltavam no contrato (T5.04a) e com o comportamento do Stripe (T5.04b). A decisão não mudou.
 - **Decisores:** José Victor
 - **Tasks relacionadas:** T5.04a, T5.04b, T5.05, T7.03, T7.04, T7.05
 - **Docs afetados:** [billing/spec.md](../modules/billing/spec.md) §4.2, [05-integrations-resilience.md](../architecture/05-integrations-resilience.md)
@@ -50,6 +50,20 @@ Campos que faltavam nos itens 1 e 3:
 3. Todo evento traz `eventType`, o nome dado pelo provedor, inclusive `IGNORED`: a tabela `payment_webhook_events` exige a coluna.
 4. `INVOICE_PAID`, `INVOICE_PAYMENT_FAILED` e `SUBSCRIPTION_ENDED` trazem `planCode` (`string | null`), para o `billing` saber qual plano ativar.
 5. Os eventos de fatura trazem os dados que a `Invoice` do `billing` grava: `externalInvoiceId`, `amountCents`, `currency`, `hostedInvoiceUrl`, `periodStart`, `periodEnd` e `paidAt`, ou `failedAt` e `failureReason`. O fim de assinatura traz `endedAt`.
+
+### Adendo (2027-01-01, T5.04b)
+
+Comportamento do adapter do Stripe:
+
+1. **Troca de plano cobra na hora.** A diferença é faturada e cobrada no momento da troca (`proration_behavior: always_invoice`). Se o pagamento falhar, o plano não muda e o resultado é `PaymentRejectedError` (`payment_behavior: error_if_incomplete`). No padrão do Stripe, a troca valeria mesmo com a cobrança recusada.
+2. **O Stripe calcula a pró-rata.** O adapter ignora `prorationAmountCents`, então o valor calculado pelo `billing` é só uma estimativa.
+3. **Plano sem preço no Stripe é erro de configuração.** `externalPriceId: null`, preço que não existe na conta, credencial recusada e `idempotencyKey` reutilizada com outros dados lançam `PaymentConfigurationError`, que não é `DomainError` e responde `500`.
+4. **Cancelamento imediato sem chave.** O Stripe não aplica idempotência a `DELETE`. O adapter lê a assinatura antes, e uma já encerrada conta como sucesso.
+5. **Versão da API dos webhooks.** O endpoint no Stripe precisa usar a mesma versão do adapter (`2026-12-16.endive`). Uma fatura em formato antigo lança `PaymentConfigurationError`, para não perder um pagamento em silêncio.
+6. **Limites dos eventos.** `failureReason` é sempre `null`, porque o evento não traz o motivo. Fatura sem assinatura ou em moeda fora de `BRL`/`USD` vira `IGNORED`.
+7. **`planCode` é o plano da fatura.** O Stripe copia os metadados da assinatura quando finaliza a fatura, e a cópia não muda mais. Uma fatura antiga paga depois de uma troca traz o plano antigo. Por isso, o `billing` não troca plano nem período por uma fatura com `periodStart` anterior ao `currentPeriodStart` da assinatura (T7.05).
+8. **Fim das retentativas.** A conta do Stripe precisa estar configurada para **cancelar** a assinatura quando as tentativas de cobrança acabam. Com a opção `unpaid`, o Stripe não envia `customer.subscription.deleted`, e a organização ficaria em `PAST_DUE` com as quotas pagas. O adapter não converte `unpaid` em `SUBSCRIPTION_ENDED`, porque a assinatura continuaria viva no Stripe.
+9. **Motivo da recusa.** `PaymentRejectedError` não leva o motivo ao cliente. O código, o parâmetro e o id da requisição do Stripe vão para a linha canônica de log, em `paymentRejection`.
 
 ## Consequências
 

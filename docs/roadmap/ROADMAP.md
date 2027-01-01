@@ -134,7 +134,7 @@ flowchart LR
 | [T5.03a](./tasks/T5.03a-mail-gateway-smtp.md) | `MailGateway`, adapter SMTP (`nodemailer`) e `FakeMail` | T5.02 | 0005, 0035, 0044 | ✅ |
 | [T5.03b](./tasks/T5.03b-mail-templates-i18n.md) | Templates de e-mail transacionais em `en` e `pt-BR` | T5.03a, T3.03 | 0044 | ✅ |
 | [T5.04a](./tasks/T5.04a-payment-gateway-contract.md) | Contrato `PaymentGateway`, factory e `FakePaymentGateway` | T3.10 | 0005, 0035, 0043 | ✅ |
-| [T5.04b](./tasks/T5.04b-stripe-adapter.md) | Adapter do Stripe e ACL | T5.04a | 0005, 0035, 0043 | 📝 |
+| [T5.04b](./tasks/T5.04b-stripe-adapter.md) | Adapter do Stripe e ACL | T5.04a | 0005, 0035, 0043 | 👀 |
 | [T5.05](./tasks/T5.05-asaas-adapter.md) | Adapter do Asaas e ACL | T5.04a | 0005, 0035, 0043 | 📝 |
 | [T5.06a](./tasks/T5.06a-jwt-auth-guard.md) | `JwtAuthGuard` global, `@Public()` e `@CurrentUser()` | T5.01b, T3.07 | 0015, 0016, 0029, 0042 | 📝 |
 | [T5.06b](./tasks/T5.06b-tenant-context-guard.md) | `TenantContextGuard` e `@CurrentTenant()` | T5.06a | 0016, 0017, 0042 | 📝 |

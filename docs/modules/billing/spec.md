@@ -76,7 +76,7 @@ stateDiagram-v2
     ACTIVE_CANCEL_SCHEDULED --> ACTIVE_FREE: Webhook Period Ended (Reverte para Plano Free)
     ACTIVE_PAID --> PAST_DUE: Webhook Invoice Payment Failed
     PAST_DUE --> ACTIVE_PAID: Webhook Invoice Paid (Retentativa bem-sucedida)
-    PAST_DUE --> ACTIVE_FREE: Webhook Subscription Canceled/Unpaid (Expirou retentativas)
+    PAST_DUE --> ACTIVE_FREE: Webhook Subscription Ended (Expirou retentativas)
     ACTIVE_FREE --> CANCELED: tenancy.organization.deleted.v1
     ACTIVE_PAID --> CANCELED: tenancy.organization.deleted.v1
 ```
@@ -119,7 +119,7 @@ Erros da integração de pagamento (`src/integrations/payment/contracts/payment.
 | `ChangeSubscriptionPlanCommand` | `{ organizationId, targetPlanCode, ability }` | CASL `update Subscription`; INV-05 (valida se `currentMembers <= targetPlan.quotas.max_members`), INV-06; calcula pró-rata via `ProrationCalculatorDomainService`; atualiza plano no gateway externo e na `Subscription` local; invalida cache Redis `billing:entitlements:{orgId}` | `billing.subscription.updated.v1` |
 | `CancelSubscriptionCommand` | `{ organizationId, ability }` | CASL `update Subscription`; INV-07; agenda cancelamento para o fim do ciclo no gateway externo; marca `cancelAtPeriodEnd = true` | `billing.subscription.updated.v1` |
 | `ReactivateSubscriptionCommand` | `{ organizationId, ability }` | CASL `update Subscription`; INV-07; remove cancelamento agendado no gateway externo; marca `cancelAtPeriodEnd = false` | `billing.subscription.updated.v1` |
-| `ProcessPaymentWebhookCommand` | `{ provider: 'stripe' \| 'asaas', rawBody: Buffer, signatureHeader: string }` | `@Public()`; INV-03 (valida assinatura + tabela `payment_webhook_events`); traduz payload via ACL:<br/>• `INVOICE_PAID`: grava `Invoice` (`PAID`), ativa/renova `Subscription`, invalida Redis.<br/>• `INVOICE_PAYMENT_FAILED`: grava `Invoice` (`FAILED`), marca `Subscription` como `PAST_DUE`.<br/>• `SUBSCRIPTION_ENDED`: reverte `Subscription` para o plano `isDefaultFree: true`, invalida Redis. | • `billing.invoice.paid.v1` + `billing.subscription.updated.v1`<br/>• `billing.invoice.payment_failed.v1` + `billing.subscription.updated.v1`<br/>• `billing.subscription.updated.v1` |
+| `ProcessPaymentWebhookCommand` | `{ provider: 'stripe' \| 'asaas', rawBody: Buffer, signatureHeader: string }` | `@Public()`; INV-03 (valida assinatura + tabela `payment_webhook_events`); traduz payload via ACL:<br/>• `INVOICE_PAID`: grava `Invoice` (`PAID`), ativa/renova `Subscription`, invalida Redis. Se `periodStart` for anterior ao `currentPeriodStart` da `Subscription`, só grava a `Invoice`: não muda plano nem período (ADR-0043).<br/>• `INVOICE_PAYMENT_FAILED`: grava `Invoice` (`FAILED`), marca `Subscription` como `PAST_DUE`.<br/>• `SUBSCRIPTION_ENDED`: reverte `Subscription` para o plano `isDefaultFree: true`, invalida Redis. | • `billing.invoice.paid.v1` + `billing.subscription.updated.v1`<br/>• `billing.invoice.payment_failed.v1` + `billing.subscription.updated.v1`<br/>• `billing.subscription.updated.v1` |
 
 ### 3.2. Subscribers de Eventos Externos (`src/modules/billing/application/subscribers/` — [ADR-0038](../../decisions/0038-posicao-de-projectors-e-subscribers-e-assinatura-de-topicos.md))
 
@@ -236,6 +236,7 @@ export interface UpdateSubscriptionPlanInput extends IdempotentInput {
   /** `null` for a provider without a price catalog. */
   readonly newExternalPriceId: string | null;
   readonly newPlanCode: string;
+  /** Not used by Stripe, which computes the proration itself. */
   readonly prorationAmountCents?: number;
   readonly quantity: number;
 }
@@ -316,7 +317,11 @@ interface SubscriptionWebhookEvent extends WebhookEventBase {
   readonly externalSubscriptionId: string;
   /** `null` when the provider did not return the one sent at the checkout. */
   readonly organizationId: string | null;
-  /** `null` when the provider did not return the current one. */
+  /**
+   * In an invoice event, the plan of that invoice, which may not be the current
+   * one: an old invoice can be paid after a plan change (ADR-0043). `null` when
+   * the provider did not return it.
+   */
   readonly planCode: string | null;
 }
 
@@ -359,7 +364,7 @@ export type NormalizedPaymentWebhookEvent =
   | IgnoredWebhookEvent;
 ```
 
-O provedor vem da `PaymentGatewayFactory.resolve(provider)`, que devolve `Left(PaymentProviderNotConfiguredError)` quando falta alguma variável dele no env. Não há troca automática de provedor ([ADR-0005](../../decisions/0005-biblioteca-de-resiliencia.md)).
+O provedor vem da `PaymentGatewayFactory.resolve(provider)`, que devolve `Left(PaymentProviderNotConfiguredError)` quando falta alguma variável dele no env. Falha de configuração, como um plano sem preço no Stripe, lança `PaymentConfigurationError` e responde `500`. No Stripe, a troca de plano cobra a diferença na hora e não acontece se o pagamento falhar. Não há troca automática de provedor ([ADR-0005](../../decisions/0005-biblioteca-de-resiliencia.md)).
 
 ### 4.3. Facade Consumida pelo `billing` (`TenancyFacadeContract`)
 
