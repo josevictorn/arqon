@@ -58,6 +58,7 @@ const run = (...args: string[]): Promise<Result> =>
         env: {
           APP_NAME: "Acme Cloud",
           APP_SLUG: "acme-cloud",
+          APP_WEB_URL: process.env.APP_WEB_URL,
           CORS_ORIGINS: "http://localhost:5173",
           DATABASE_URL: process.env.DATABASE_URL,
           JWT_KEY_ID: process.env.JWT_KEY_ID,

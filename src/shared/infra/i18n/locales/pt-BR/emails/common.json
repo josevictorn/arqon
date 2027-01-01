@@ -1,0 +1,9 @@
+{
+  "footer": "Mensagem automática enviada por {appName}.",
+  "greeting": "Olá, {recipientName}!",
+  "greeting_without_name": "Olá!",
+  "lang": "pt-BR",
+  "link_hint": "Se o botão não funcionar, copie este link no navegador:",
+  "link_valid_until": "Link válido até",
+  "valid_until": "Válido até"
+}

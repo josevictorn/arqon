@@ -50,7 +50,7 @@ describe("NodemailerAdapter against Mailpit", () => {
     const result = await mail.send({
       args: { recipientName: "Zoë <b>" },
       locale,
-      template: "system.test_message",
+      template: "iam.account_deletion_canceled",
       to,
     });
     expect(result.isRight()).toBe(true);
@@ -98,15 +98,15 @@ describe("NodemailerAdapter against Mailpit", () => {
       Address: "no-reply@acme.test",
       Name: "Acme",
     });
-    expect(message.Subject).toBe("Test message");
-    expect(message.HTML).toContain("<p>Hello, Zoë &lt;b&gt;!</p>");
+    expect(message.Subject).toBe("Your account deletion was canceled");
+    expect(message.HTML).toContain(">Hello, Zoë &lt;b&gt;!</p>");
     expect(message.Text).toContain("Hello, Zoë <b>!");
   });
 
   it("writes the same template in the language of the recipient", async () => {
     const message = await sendIn("pt-BR");
 
-    expect(message.Subject).toBe("Mensagem de teste");
+    expect(message.Subject).toBe("A exclusão da sua conta foi cancelada");
     expect(message.Text).toContain("Olá, Zoë <b>!");
   });
 });

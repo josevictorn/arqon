@@ -83,6 +83,9 @@ const MAIL_FROM_MESSAGE = `Expected "Name <address>" or an address. ${MAIL_MESSA
 /** `Acme <no-reply@acme.test>` or `no-reply@acme.test`, a single one. */
 const MAIL_FROM_PATTERN =
   /^(?:[^<>\r\n]*<[^\s<>@,]+@[^\s<>@,]+>|[^\s<>@,]+@[^\s<>@,]+)$/u;
+/** Added in T5.03b, for the same reason. */
+const APP_WEB_URL_MESSAGE =
+  "Required: base URL of the frontend; copy APP_WEB_URL from .env.example";
 const TRAILING_SLASHES = /\/+$/u;
 const MS_PER_SECOND = 1000;
 const HTTP_PROTOCOL = /^https?$/u;
@@ -169,6 +172,10 @@ export const envSchema = z
     API_DOCS_ENABLED: z.stringbool().optional(),
     APP_NAME: z.string().trim().min(1),
     APP_SLUG: z.string().regex(SLUG_PATTERN),
+    /** Base of the links in the e-mails (ADR-0044); no final `/`. */
+    APP_WEB_URL: z
+      .url({ error: APP_WEB_URL_MESSAGE, protocol: HTTP_PROTOCOL })
+      .transform((url) => url.replace(TRAILING_SLASHES, "")),
     CORS_ORIGINS: commaSeparated(z.url({ protocol: HTTP_PROTOCOL })),
     /**
      * Direct connection for the `LISTEN` of the delivery worker (ADR-0039);

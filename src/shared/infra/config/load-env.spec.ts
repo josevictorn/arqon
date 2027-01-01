@@ -44,6 +44,7 @@ const VALID: NodeJS.ProcessEnv = {
   ...JWT_ENV,
   APP_NAME: "Acme Cloud",
   APP_SLUG: "acme-cloud",
+  APP_WEB_URL: "https://app.acme.test",
   CORS_ORIGINS: "http://localhost:5173",
   DATABASE_URL: "postgresql://user:pass@localhost:5432/acme",
   MAIL_FROM: "Acme <no-reply@acme.test>",
@@ -152,6 +153,8 @@ describe("parseEnv", () => {
     ["S3_ENDPOINT", "localhost:9000"],
     ["S3_FORCE_PATH_STYLE", "maybe"],
     ["S3_PUBLIC_URL", "ftp://cdn.acme.test"],
+    ["APP_WEB_URL", "app.acme.test"],
+    ["APP_WEB_URL", "ftp://app.acme.test"],
     ["SMTP_PORT", "70000"],
     ["SMTP_PORT", "smtp"],
     ["SMTP_SECURE", "maybe"],
@@ -174,6 +177,7 @@ describe("parseEnv", () => {
     expect(issues.map((issue) => issue.key).sort()).toEqual([
       "APP_NAME",
       "APP_SLUG",
+      "APP_WEB_URL",
       "CORS_ORIGINS",
       "DATABASE_URL",
       "JWT_KEY_ID",
@@ -203,6 +207,7 @@ describe("parseEnv", () => {
     "SMTP_HOST",
     "SMTP_PORT",
     "MAIL_FROM",
+    "APP_WEB_URL",
   ])("says where to find a missing or empty %s", (key) => {
     for (const value of [undefined, ""]) {
       expect(issuesOf({ ...VALID, [key]: value })).toEqual([
@@ -218,6 +223,15 @@ describe("parseEnv", () => {
     expect(issuesOf({ ...VALID, ...login })).toEqual([
       { key, message: "SMTP_USER and SMTP_PASSWORD go together" },
     ]);
+  });
+
+  it("keeps the sub-path of APP_WEB_URL and drops the final slash", () => {
+    const { value } = parseEnv({
+      ...VALID,
+      APP_WEB_URL: "https://acme.test/app/",
+    });
+
+    expect(value).toMatchObject({ APP_WEB_URL: "https://acme.test/app" });
   });
 
   it("takes the SMTP login and a sender without a name", () => {
@@ -300,6 +314,7 @@ describe("parseEnv", () => {
       API_DOCS_ENABLED: false,
       APP_NAME: "Acme Cloud",
       APP_SLUG: "acme-cloud",
+      APP_WEB_URL: "https://app.acme.test",
       CORS_ORIGINS: ["http://localhost:5173"],
       DATABASE_LISTEN_URL: "postgresql://user:pass@localhost:5432/acme",
       DATABASE_URL: "postgresql://user:pass@localhost:5432/acme",

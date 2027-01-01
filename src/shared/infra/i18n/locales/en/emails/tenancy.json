@@ -1,0 +1,9 @@
+{
+  "organization_invite": {
+    "action": "View invitation",
+    "body": "You were invited to join {organizationName} on {appName}.",
+    "not_you": "If you were not expecting this invitation, ignore this message.",
+    "subject": "Invitation to join {organizationName}",
+    "title": "You have an invitation"
+  }
+}

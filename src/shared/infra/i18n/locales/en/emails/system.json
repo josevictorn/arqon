@@ -1,7 +1,0 @@
-{
-  "test_message": {
-    "body": "If you can read this message, e-mail delivery is working.",
-    "greeting": "Hello, {recipientName}!",
-    "subject": "Test message"
-  }
-}

@@ -50,6 +50,7 @@ const REQUIRED_ENV = {
     "PORT",
     "APP_NAME",
     "APP_SLUG",
+    "APP_WEB_URL",
     "CORS_ORIGINS",
     "TRUST_PROXY",
   ],

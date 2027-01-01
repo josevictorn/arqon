@@ -1,0 +1,40 @@
+{
+  "account_deletion_canceled": {
+    "body": "A exclusão da sua conta no {appName} foi cancelada. Nada foi perdido.",
+    "not_you": "Se não foi você, troque sua senha agora.",
+    "status": "Ativa",
+    "subject": "A exclusão da sua conta foi cancelada",
+    "title": "Sua conta está ativa de novo"
+  },
+  "account_deletion_requested": {
+    "action": "Entrar e cancelar",
+    "body": "Recebemos um pedido para excluir sua conta no {appName}. Ela será excluída definitivamente na data abaixo.",
+    "how_to_cancel": "Mudou de ideia ou não foi você? Entre na conta antes dessa data e escolha cancelar a exclusão.",
+    "irreversible": "Depois dessa data, não será possível recuperar a conta.",
+    "scheduled_for": "Data da exclusão",
+    "status": "Agendada",
+    "subject": "Sua conta está agendada para exclusão",
+    "title": "Sua conta será excluída"
+  },
+  "email_verification": {
+    "action": "Confirmar e-mail",
+    "body": "Confirme seu endereço de e-mail para começar a usar o {appName}.",
+    "not_you": "Se você não criou esta conta, ignore esta mensagem.",
+    "subject": "Confirme seu endereço de e-mail",
+    "title": "Confirme seu e-mail"
+  },
+  "mfa_email_otp": {
+    "body": "Use este código para concluir a entrada no {appName}:",
+    "never_share": "Nunca compartilhe este código com ninguém.",
+    "not_you": "Se você não está tentando entrar, alguém pode saber sua senha. Troque-a agora.",
+    "subject": "Seu código de verificação do {appName}",
+    "title": "Confirme seu acesso"
+  },
+  "password_reset": {
+    "action": "Redefinir senha",
+    "body": "Recebemos um pedido para redefinir a senha da sua conta no {appName}.",
+    "not_you": "Se não foi você que pediu, ignore esta mensagem. Sua senha continua a mesma.",
+    "subject": "Redefina sua senha",
+    "title": "Redefina sua senha"
+  }
+}

@@ -1,0 +1,9 @@
+{
+  "organization_invite": {
+    "action": "Ver convite",
+    "body": "Você recebeu um convite para participar de {organizationName} no {appName}.",
+    "not_you": "Se você não esperava este convite, ignore esta mensagem.",
+    "subject": "Convite para participar de {organizationName}",
+    "title": "Você recebeu um convite"
+  }
+}
