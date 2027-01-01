@@ -2,6 +2,7 @@ import { Body, Controller, Get, Param, Patch, Post } from "@nestjs/common";
 import { RequestContextPort } from "@/shared/application/context/request-context.port";
 import { NotAllowedError } from "@/shared/core/errors/common-errors";
 import { left } from "@/shared/core/logic/either";
+import { Public } from "@/shared/infra/auth/public.decorator";
 import { unwrapOrThrow } from "@/shared/infra/http/errors/unwrap-or-throw";
 import { FIXTURES_PREFIX } from "@/test/support/http-fixtures.module";
 import type { WidgetReadModel } from "../../../application/read-models/widget.read-model";
@@ -12,6 +13,8 @@ import { ExampleWidgetIdDto, WidgetTitleDto } from "../dtos/widget.dto";
 
 export const EXAMPLE_WIDGETS_PATH = `${FIXTURES_PREFIX}/example/widgets`;
 
+/** Public: its e2e are about the event pipeline, not about login. */
+@Public()
 @Controller(EXAMPLE_WIDGETS_PATH)
 export class ExampleWidgetsController {
   constructor(

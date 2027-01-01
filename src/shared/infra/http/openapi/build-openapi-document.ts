@@ -128,6 +128,8 @@ export const buildOpenApiDocument = (
       { bearerFormat: "JWT", scheme: "bearer", type: "http" },
       BEARER_SECURITY_SCHEME
     )
+    // Every operation needs login; `@Public()` overrides it (ADR-0042).
+    .addSecurityRequirements(BEARER_SECURITY_SCHEME)
     .addApiKey(
       {
         description: "Active organization (tenant) of the request (ADR-0016)",

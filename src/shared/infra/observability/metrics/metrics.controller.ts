@@ -1,6 +1,7 @@
 import { Controller, Get, Header } from "@nestjs/common";
 import { ApiExcludeController } from "@nestjs/swagger";
 import { prometheusContentType } from "@prometheus-io/client";
+import { Public } from "@/shared/infra/auth/public.decorator";
 import { SkipRateLimit } from "@/shared/infra/http/rate-limit/rate-limit.decorator";
 import { MetricsRegistry } from "./metrics-registry";
 
@@ -10,6 +11,7 @@ import { MetricsRegistry } from "./metrics-registry";
  * never rate limited.
  */
 @ApiExcludeController()
+@Public()
 @SkipRateLimit()
 @Controller("metrics")
 export class MetricsController {

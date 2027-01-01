@@ -23,11 +23,19 @@ import {
 } from "@/shared/core/errors/common-errors";
 import type { DomainError } from "@/shared/core/errors/domain-error";
 import { type Either, left, right } from "@/shared/core/logic/either";
+import {
+  type AuthenticatedUser,
+  CurrentUser,
+} from "@/shared/infra/auth/current-user.decorator";
+import { Public } from "@/shared/infra/auth/public.decorator";
 import { RedisService } from "@/shared/infra/cache/redis.service";
 import { MongoReadService } from "@/shared/infra/database/mongodb/mongo-read.service";
 import { PrismaService } from "@/shared/infra/database/prisma/prisma.service";
 import { unwrapOrThrow } from "@/shared/infra/http/errors/unwrap-or-throw";
-import { RateLimit } from "@/shared/infra/http/rate-limit/rate-limit.decorator";
+import {
+  RateLimit,
+  SkipRateLimit,
+} from "@/shared/infra/http/rate-limit/rate-limit.decorator";
 import {
   idParamSchema,
   uuidV7Schema,
@@ -64,6 +72,7 @@ class RequestContextProbe {
   }
 }
 
+@Public()
 @Controller(FIXTURES_PREFIX)
 class HttpFixturesController {
   constructor(private readonly probe: RequestContextProbe) {}
@@ -116,6 +125,7 @@ const itemNoteSchema = z.object({ note: z.string().optional() }).loose();
 class ItemNoteDto extends createZodDto(itemNoteSchema) {}
 
 /** Routes of the canonical log e2e (T3.08a). */
+@Public()
 @Controller(`${FIXTURES_PREFIX}/items`)
 class LoggingFixturesController {
   constructor(private readonly logContext: LogContextPort) {}
@@ -152,6 +162,7 @@ class LoggingFixturesController {
 export const TRACING_PROBE = "tracing_probe";
 
 /** Route of the tracing e2e (T3.08b): one request through the three stores. */
+@Public()
 @Controller(`${FIXTURES_PREFIX}/tracing`)
 class TracingFixturesController {
   constructor(
@@ -170,6 +181,7 @@ class TracingFixturesController {
 }
 
 /** Routes of the rate limit e2e (T3.09). */
+@Public()
 @Controller(`${FIXTURES_PREFIX}/rate-limit`)
 class RateLimitFixturesController {
   @Get("by-ip")
@@ -187,6 +199,39 @@ class RateLimitFixturesController {
   /** Only the global and the organization limits apply. */
   @Get("tenant")
   tenant(): { ok: true } {
+    return { ok: true };
+  }
+}
+
+/** Routes of the authentication e2e (T5.06a): the only ones that need login. */
+@Controller(`${FIXTURES_PREFIX}/auth`)
+class AuthFixturesController {
+  constructor(private readonly probe: RequestContextProbe) {}
+
+  /** No authentication decorator at all: protected by default. */
+  @Get("bare")
+  bare(): { ok: true } {
+    return { ok: true };
+  }
+
+  @Get("me")
+  async me(@CurrentUser() user: AuthenticatedUser): Promise<{
+    actor: RequestContext["actor"] | undefined;
+    user: AuthenticatedUser;
+  }> {
+    return { actor: (await this.probe.read())?.actor, user };
+  }
+
+  @Get("limited")
+  @RateLimit({ by: "user", limit: 1, ttl: "1m" })
+  limited(): { ok: true } {
+    return { ok: true };
+  }
+
+  /** Redis is read only by `JwtAuthGuard` here. */
+  @Get("unlimited")
+  @SkipRateLimit()
+  unlimited(): { ok: true } {
     return { ok: true };
   }
 }
@@ -220,6 +265,7 @@ export class FakeProviderAdapter {
 }
 
 /** Route of the resilience e2e (T3.10): plays a use case calling the adapter. */
+@Public()
 @Controller(`${FIXTURES_PREFIX}/resilience`)
 class ResilienceFixturesController {
   constructor(private readonly provider: FakeProviderAdapter) {}
@@ -261,6 +307,7 @@ export const fixedOrganizationRpm = (
 
 @Module({
   controllers: [
+    AuthFixturesController,
     HttpFixturesController,
     LoggingFixturesController,
     RateLimitFixturesController,

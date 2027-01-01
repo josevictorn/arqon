@@ -37,6 +37,20 @@ export class ValidationFailedError extends DomainError {
   }
 }
 
+/**
+ * The request has no valid credentials. The same for a missing, invalid or
+ * expired token: the response never tells which one (ADR-0042).
+ */
+export class UnauthenticatedError extends DomainError {
+  constructor() {
+    super({
+      code: "COMMON.UNAUTHENTICATED",
+      httpStatus: 401,
+      i18nKey: "errors.common.unauthenticated",
+    });
+  }
+}
+
 /** The actor is not allowed to perform the action. */
 export class NotAllowedError extends DomainError {
   constructor() {
