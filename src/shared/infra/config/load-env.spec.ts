@@ -46,6 +46,7 @@ const VALID: NodeJS.ProcessEnv = {
   APP_SLUG: "acme-cloud",
   CORS_ORIGINS: "http://localhost:5173",
   DATABASE_URL: "postgresql://user:pass@localhost:5432/acme",
+  MAIL_FROM: "Acme <no-reply@acme.test>",
   MFA_ENCRYPTION_KEY,
   MONGODB_URI: "mongodb://localhost:27017/acme?replicaSet=rs0",
   NODE_ENV: "production",
@@ -56,6 +57,8 @@ const VALID: NodeJS.ProcessEnv = {
   S3_PUBLIC_URL: "https://cdn.acme.test",
   S3_REGION: "us-east-1",
   S3_SECRET_KEY: "secret",
+  SMTP_HOST: "smtp.acme.test",
+  SMTP_PORT: "587",
 };
 
 const issuesOf = (source: NodeJS.ProcessEnv): EnvValidationIssue[] =>
@@ -90,6 +93,9 @@ describe("parseEnv", () => {
       RUN_WORKERS_IN_API: true,
       S3_ENDPOINT: "http://localhost:9000",
       S3_FORCE_PATH_STYLE: true,
+      SMTP_HOST: "localhost",
+      SMTP_PORT: 1025,
+      SMTP_SECURE: false,
       WORKER_PORT: 3100,
     });
   });
@@ -146,6 +152,12 @@ describe("parseEnv", () => {
     ["S3_ENDPOINT", "localhost:9000"],
     ["S3_FORCE_PATH_STYLE", "maybe"],
     ["S3_PUBLIC_URL", "ftp://cdn.acme.test"],
+    ["SMTP_PORT", "70000"],
+    ["SMTP_PORT", "smtp"],
+    ["SMTP_SECURE", "maybe"],
+    ["MAIL_FROM", "Acme"],
+    ["MAIL_FROM", "a@acme.test, b@acme.test"],
+    ["MAIL_FROM", "Acme\r\nBcc: x <a@acme.test>"],
     ["JWT_ACCESS_EXPIRES_IN", "900"],
     ["JWT_ACCESS_EXPIRES_IN", "1500ms"],
     ["JWT_REFRESH_EXPIRES_IN", "1week"],
@@ -167,6 +179,7 @@ describe("parseEnv", () => {
       "JWT_KEY_ID",
       "JWT_PRIVATE_KEY",
       "JWT_PUBLIC_KEY",
+      "MAIL_FROM",
       "MFA_ENCRYPTION_KEY",
       "MONGODB_URI",
       "OTEL_EXPORTER_OTLP_ENDPOINT",
@@ -176,6 +189,8 @@ describe("parseEnv", () => {
       "S3_PUBLIC_URL",
       "S3_REGION",
       "S3_SECRET_KEY",
+      "SMTP_HOST",
+      "SMTP_PORT",
     ]);
   });
 
@@ -185,12 +200,34 @@ describe("parseEnv", () => {
     "S3_PUBLIC_URL",
     "S3_REGION",
     "S3_SECRET_KEY",
+    "SMTP_HOST",
+    "SMTP_PORT",
+    "MAIL_FROM",
   ])("says where to find a missing or empty %s", (key) => {
     for (const value of [undefined, ""]) {
       expect(issuesOf({ ...VALID, [key]: value })).toEqual([
         { key, message: expect.stringContaining(".env.example") },
       ]);
     }
+  });
+
+  it.each([
+    ["SMTP_PASSWORD", { SMTP_USER: "acme" }],
+    ["SMTP_USER", { SMTP_PASSWORD: "hunter2" }],
+  ])("asks for %s when only the other one is set", (key, login) => {
+    expect(issuesOf({ ...VALID, ...login })).toEqual([
+      { key, message: "SMTP_USER and SMTP_PASSWORD go together" },
+    ]);
+  });
+
+  it("takes the SMTP login and a sender without a name", () => {
+    const smtp = {
+      MAIL_FROM: "no-reply@acme.test",
+      SMTP_PASSWORD: "hunter2",
+      SMTP_USER: "acme",
+    };
+
+    expect(parseEnv({ ...VALID, ...smtp }).value).toMatchObject(smtp);
   });
 
   it("defaults to AWS S3 and drops the final slash of the public URL", () => {
@@ -280,6 +317,7 @@ describe("parseEnv", () => {
       LOG_LEVEL: "info",
       LOG_READ_SAMPLE_RATE: 1,
       LOG_SLOW_THRESHOLD_MS: 500,
+      MAIL_FROM: "Acme <no-reply@acme.test>",
       MFA_ENCRYPTION_KEY,
       MONGO_SYNC_INDEXES_ON_BOOT: true,
       MONGODB_URI: "mongodb://localhost:27017/acme?replicaSet=rs0",
@@ -303,6 +341,9 @@ describe("parseEnv", () => {
       S3_PUBLIC_URL: "https://cdn.acme.test",
       S3_REGION: "us-east-1",
       S3_SECRET_KEY: "secret",
+      SMTP_HOST: "smtp.acme.test",
+      SMTP_PORT: 587,
+      SMTP_SECURE: false,
       TRUST_PROXY: false,
       WORKER_PORT: 3100,
     });

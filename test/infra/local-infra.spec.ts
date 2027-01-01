@@ -89,6 +89,7 @@ const REQUIRED_ENV = {
     "SMTP_HOST",
     "SMTP_PORT",
     "MAIL_FROM",
+    "SMTP_SECURE",
   ],
   observability: [
     "LOG_LEVEL",

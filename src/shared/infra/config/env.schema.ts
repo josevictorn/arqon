@@ -76,6 +76,13 @@ const DURATION_MESSAGE =
   'Expected a duration of whole seconds, such as "15m" or "7d"';
 /** Added in T5.02: the boot stops without them, so it says where they are. */
 const S3_MESSAGE = "Required; copy the S3_* variables from .env.example";
+/** Added in T5.03a, for the same reason. */
+const MAIL_MESSAGE =
+  "Required; copy the SMTP_* and MAIL_FROM variables from .env.example";
+const MAIL_FROM_MESSAGE = `Expected "Name <address>" or an address. ${MAIL_MESSAGE}`;
+/** `Acme <no-reply@acme.test>` or `no-reply@acme.test`, a single one. */
+const MAIL_FROM_PATTERN =
+  /^(?:[^<>\r\n]*<[^\s<>@,]+@[^\s<>@,]+>|[^\s<>@,]+@[^\s<>@,]+)$/u;
 const TRAILING_SLASHES = /\/+$/u;
 const MS_PER_SECOND = 1000;
 const HTTP_PROTOCOL = /^https?$/u;
@@ -221,6 +228,10 @@ export const envSchema = z
       .int()
       .positive()
       .default(DEFAULT_LOG_SLOW_THRESHOLD_MS),
+    /** Sender of every e-mail. */
+    MAIL_FROM: z
+      .string({ error: MAIL_FROM_MESSAGE })
+      .regex(MAIL_FROM_PATTERN, { error: MAIL_FROM_MESSAGE }),
     /** AES-256-GCM key of the TOTP secrets at rest (T5.01a). */
     MFA_ENCRYPTION_KEY: z
       .string({ error: MFA_ENCRYPTION_KEY_MESSAGE })
@@ -289,6 +300,19 @@ export const envSchema = z
       .transform((url) => url.replace(TRAILING_SLASHES, "")),
     S3_REGION: s3Setting,
     S3_SECRET_KEY: s3Setting,
+    SMTP_HOST: z
+      .string({ error: MAIL_MESSAGE })
+      .min(1, { error: MAIL_MESSAGE }),
+    /** Goes with `SMTP_USER`; none of them for a server without login. */
+    SMTP_PASSWORD: z.string().min(1).optional(),
+    SMTP_PORT: z.coerce
+      .number({ error: MAIL_MESSAGE })
+      .int()
+      .min(1, { error: MAIL_MESSAGE })
+      .max(MAX_PORT),
+    /** TLS from the start (port 465); otherwise STARTTLS when offered. */
+    SMTP_SECURE: z.stringbool().default(false),
+    SMTP_USER: z.string().min(1).optional(),
     /** Trust `X-Forwarded-*` (only behind a known proxy / load balancer). */
     TRUST_PROXY: z.stringbool().default(false),
     /** Probes and `/metrics` of the worker process (`main.worker.ts`). */
@@ -305,6 +329,13 @@ export const envSchema = z
         code: "custom",
         message: "Does not match JWT_PRIVATE_KEY",
         path: ["JWT_PUBLIC_KEY"],
+      });
+    }
+    if ((env.SMTP_USER === undefined) !== (env.SMTP_PASSWORD === undefined)) {
+      context.addIssue({
+        code: "custom",
+        message: "SMTP_USER and SMTP_PASSWORD go together",
+        path: [env.SMTP_USER === undefined ? "SMTP_USER" : "SMTP_PASSWORD"],
       });
     }
     const keyIds = [

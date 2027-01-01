@@ -1,0 +1,7 @@
+{
+  "test_message": {
+    "body": "Se você está lendo esta mensagem, o envio de e-mails está funcionando.",
+    "greeting": "Olá, {recipientName}!",
+    "subject": "Mensagem de teste"
+  }
+}
