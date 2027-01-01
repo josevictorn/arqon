@@ -13,6 +13,7 @@
   "route_not_found": "A rota solicitada não existe.",
   "service_unavailable": "O serviço está temporariamente indisponível. Tente novamente mais tarde.",
   "too_many_requests": "Muitas requisições. Tente novamente em {retryAfterSeconds} segundos.",
+  "unauthenticated": "Entre na sua conta para continuar.",
   "unsupported_media_type": "O tipo de conteúdo da requisição não é suportado.",
   "validation_failed": "A requisição é inválida. Veja o campo errors para os detalhes."
 }

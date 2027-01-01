@@ -1,4 +1,5 @@
 import type { NestFastifyApplication } from "@nestjs/platform-fastify";
+import { WWW_AUTHENTICATE_HEADER } from "@/shared/infra/auth/jwt-auth.guard";
 import { EnvService } from "@/shared/infra/config/env.service";
 import { CORRELATION_ID_HEADER } from "@/shared/infra/http/context/correlation-id";
 import { setupApiDocs } from "@/shared/infra/http/openapi/setup-api-docs";
@@ -22,6 +23,7 @@ export const CORS_EXPOSED_HEADERS = [
   RATE_LIMIT_HEADERS.remaining,
   RATE_LIMIT_HEADERS.reset,
   RATE_LIMIT_HEADERS.retryAfter,
+  WWW_AUTHENTICATE_HEADER,
 ] as const;
 
 /**

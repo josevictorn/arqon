@@ -1,4 +1,5 @@
 import { type DynamicModule, Module } from "@nestjs/common";
+import { AuthModule } from "@/shared/infra/auth/auth.module";
 import { RedisModule } from "@/shared/infra/cache/redis.module";
 import { EnvModule } from "@/shared/infra/config/env.module";
 import { RequestContextModule } from "@/shared/infra/context/request-context.module";
@@ -33,6 +34,8 @@ export interface AppModuleOptions {
     ValidationModule,
     MetricsModule,
     HealthModule,
+    // Before `RateLimitModule`: global guards run in this order (ADR-0042).
+    AuthModule,
     RateLimitModule,
     ResilienceModule,
     MessagingModule,

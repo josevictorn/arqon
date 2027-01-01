@@ -136,7 +136,7 @@ flowchart LR
 | [T5.04a](./tasks/T5.04a-payment-gateway-contract.md) | Contrato `PaymentGateway`, factory e `FakePaymentGateway` | T3.10 | 0005, 0035, 0043 | ✅ |
 | [T5.04b](./tasks/T5.04b-stripe-adapter.md) | Adapter do Stripe e ACL | T5.04a | 0005, 0035, 0043 | ✅ |
 | [T5.05](./tasks/T5.05-asaas-adapter.md) | Adapter do Asaas e ACL ([conferência no sandbox](./tasks/T5.05-asaas-adapter.md#conferência-manual-no-sandbox-pendente) pendente) | T5.04a | 0005, 0035, 0043 | ✅ |
-| [T5.06a](./tasks/T5.06a-jwt-auth-guard.md) | `JwtAuthGuard` global, `@Public()` e `@CurrentUser()` | T5.01b, T3.07 | 0015, 0016, 0029, 0042 | 📝 |
+| [T5.06a](./tasks/T5.06a-jwt-auth-guard.md) | `JwtAuthGuard` global, `@Public()` e `@CurrentUser()` | T5.01b, T3.07 | 0015, 0016, 0029, 0042 | 👀 |
 | [T5.06b](./tasks/T5.06b-tenant-context-guard.md) | `TenantContextGuard` e `@CurrentTenant()` | T5.06a | 0016, 0017, 0042 | 📝 |
 | [T5.06c](./tasks/T5.06c-casl-policies-guard.md) | `TenantAbilityFactory`, `@CheckPolicies()` e `PoliciesGuard` (CASL) | T5.06b | 0010, 0016, 0017, 0042 | 📝 |
 

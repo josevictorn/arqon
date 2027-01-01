@@ -8,6 +8,7 @@ import {
   ResourceNotFoundError,
   RouteNotFoundError,
   TooManyRequestsError,
+  UnauthenticatedError,
   ValidationFailedError,
 } from "./common-errors";
 import { DomainError } from "./domain-error";
@@ -56,6 +57,18 @@ describe("common errors", () => {
       code: "COMMON.VALIDATION_FAILED",
       httpStatus: 400,
       i18nKey: "errors.common.validation_failed",
+    });
+  });
+
+  it("UnauthenticatedError is a 401 without args", () => {
+    const error = new UnauthenticatedError();
+
+    expect(error).toBeInstanceOf(DomainError);
+    expect(fieldsOf(error)).toEqual({
+      args: {},
+      code: "COMMON.UNAUTHENTICATED",
+      httpStatus: 401,
+      i18nKey: "errors.common.unauthenticated",
     });
   });
 
