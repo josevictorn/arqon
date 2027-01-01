@@ -21,6 +21,7 @@ import type { DomainError } from "@/shared/core/errors/domain-error";
 import { type Either, left, right } from "@/shared/core/logic/either";
 import { unwrapOrThrow } from "@/shared/infra/http/errors/unwrap-or-throw";
 import { ORGANIZATION_HEADER } from "@/shared/infra/http/openapi/build-openapi-document";
+import { TenantAbilityFactory } from "./casl/tenant-ability.factory";
 import { setCurrentTenant } from "./current-tenant.decorator";
 import { currentUserOf } from "./current-user.decorator";
 import { isPublicRoute } from "./public.decorator";
@@ -78,7 +79,8 @@ export class TenantContextGuard implements CanActivate {
     private readonly reflector: Reflector,
     private readonly cache: CacheGateway,
     private readonly members: MemberAuthorizationPort,
-    private readonly requestContext: RequestContextPort
+    private readonly requestContext: RequestContextPort,
+    private readonly abilities: TenantAbilityFactory
   ) {}
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
@@ -103,8 +105,13 @@ export class TenantContextGuard implements CanActivate {
       return this.deny(new MfaRequiredByOrganizationError());
     }
 
+    const ability = this.abilities.createForMember({
+      organizationId,
+      rawRules: member.rawRules,
+      userId,
+    });
     this.requestContext.setTenant(organizationId);
-    setCurrentTenant(request, { organizationId });
+    setCurrentTenant(request, { ability, organizationId });
     return true;
   }
 

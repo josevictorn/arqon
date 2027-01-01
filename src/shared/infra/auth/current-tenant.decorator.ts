@@ -1,7 +1,10 @@
 import { createParamDecorator, type ExecutionContext } from "@nestjs/common";
+import type { AppAbility } from "@/shared/application/auth/app-ability";
 
 /** The active organization, of which the user is a member. */
 export interface CurrentTenantContext {
+  /** What the user may do in it; the controller hands it to the use case. */
+  readonly ability: AppAbility;
   readonly organizationId: string;
 }
 
@@ -27,7 +30,7 @@ export const currentTenantOf = (
   const tenant = tenants.get(context.switchToHttp().getRequest<object>());
   if (tenant === undefined) {
     throw new Error(
-      `@CurrentTenant() on ${context.getClass().name}.${context.getHandler().name}, but the request has no organization: use :orgId or X-Organization-Id, and no @Public()`
+      `@CurrentTenant() or @CheckPolicies() on ${context.getClass().name}.${context.getHandler().name}, but the request has no organization: use :orgId or X-Organization-Id, and no @Public()`
     );
   }
   return tenant;
