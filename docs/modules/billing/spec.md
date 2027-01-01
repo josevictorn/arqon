@@ -5,7 +5,7 @@
 - **Status:** ✅ Especificado
 - **PRD:** [`./prd.md`](./prd.md)
 - **Fase do roadmap:** F7
-- **ADRs relevantes:** [0005](../../decisions/0005-biblioteca-de-resiliencia.md), [0009](../../decisions/0009-domain-events-e-unit-of-work.md), [0014](../../decisions/0014-identificadores-uuidv7.md), [0017](../../decisions/0017-isolamento-multi-tenant-rls.md), [0018](../../decisions/0018-taxonomia-eventos-billing-e-catalogo-planos.md), [0039](../../decisions/0039-entrega-de-integration-events-por-fila-no-postgres.md)
+- **ADRs relevantes:** [0005](../../decisions/0005-biblioteca-de-resiliencia.md), [0009](../../decisions/0009-domain-events-e-unit-of-work.md), [0014](../../decisions/0014-identificadores-uuidv7.md), [0017](../../decisions/0017-isolamento-multi-tenant-rls.md), [0018](../../decisions/0018-taxonomia-eventos-billing-e-catalogo-planos.md), [0039](../../decisions/0039-entrega-de-integration-events-por-fila-no-postgres.md), [0043](../../decisions/0043-contrato-do-payment-gateway.md)
 
 ---
 
@@ -97,6 +97,16 @@ Toda violação retorna `Left<DomainError>` com `code` e `i18nKey` traduzidos em
 | **INV-06** | Não é permitido iniciar checkout para o plano `Free` nem para o mesmo plano já ativo na assinatura | `BILLING.CANNOT_CHECKOUT_FREE_PLAN`<br/>`BILLING.ALREADY_ON_SELECTED_PLAN` | `errors.billing.cannot_checkout_free_plan`<br/>`errors.billing.already_on_selected_plan` | `400 Bad Request`<br/>`409 Conflict` |
 | **INV-07** | Não é permitido cancelar o plano `Free`; e só é permitido reativar uma assinatura que esteja com `cancelAtPeriodEnd === true` | `BILLING.CANNOT_CANCEL_FREE_PLAN`<br/>`BILLING.SUBSCRIPTION_NOT_SCHEDULED_FOR_CANCELLATION` | `errors.billing.cannot_cancel_free_plan`<br/>`errors.billing.subscription_not_scheduled_for_cancellation` | `400 Bad Request`<br/>`400 Bad Request` |
 
+Erros da integração de pagamento (`src/integrations/payment/contracts/payment.errors.ts`), que o use case repassa:
+
+| Situação | Código de Erro (`code`) | Chave i18n (`i18nKey`) | HTTP |
+|---|---|---|---|
+| Assinatura do webhook inválida (INV-03) | `BILLING.INVALID_WEBHOOK_SIGNATURE` | `errors.billing.invalid_webhook_signature` | `401 Unauthorized` |
+| O provedor não cobra nessa moeda | `BILLING.UNSUPPORTED_CURRENCY` | `errors.billing.unsupported_currency` | `422 Unprocessable Entity` |
+| O provedor recusou a operação em definitivo | `BILLING.PAYMENT_REJECTED` | `errors.billing.payment_rejected` | `422 Unprocessable Entity` |
+| O provedor não conhece a assinatura | `BILLING.EXTERNAL_SUBSCRIPTION_NOT_FOUND` | `errors.billing.external_subscription_not_found` | `404 Not Found` |
+| Provedor sem credencial no env | `BILLING.PAYMENT_PROVIDER_NOT_CONFIGURED` | `errors.billing.payment_provider_not_configured` | `422 Unprocessable Entity` |
+
 ---
 
 ## 3. Commands, Queries, Subscribers e Projectors (`src/modules/billing/application/`)
@@ -183,46 +193,173 @@ export abstract class BillingFacadeContract {
 
 ### 4.2. Contrato do Gateway de Pagamento (`src/integrations/payment/`)
 
-> O [ADR-0043](../../decisions/0043-contrato-do-payment-gateway.md) prevalece sobre o código abaixo: acrescenta valor, intervalo e `idempotencyKey`, faz todo método devolver `Either` e define `NormalizedPaymentWebhookEvent`. A T5.04a atualiza este trecho.
+Definido no [ADR-0043](../../decisions/0043-contrato-do-payment-gateway.md). O trecho abaixo é igual ao código em `contracts/`.
 
 ```typescript
-export type PaymentProvider = 'stripe' | 'asaas'
+// contracts/payment.types.ts
+export type PaymentProvider = "stripe" | "asaas";
+export type PaymentCurrency = "BRL" | "USD";
+export type PaymentBillingInterval = "MONTHLY" | "YEARLY";
 
-export abstract class PaymentGateway {
-  abstract readonly provider: PaymentProvider
-
-  abstract createCheckoutSession(input: {
-    organizationId: string
-    planCode: string
-    externalPriceId: string
-    currency: 'BRL' | 'USD'
-    quantity: number
-    successUrl: string
-    cancelUrl: string
-  }): Promise<{ sessionId: string; checkoutUrl: string }>
-
-  abstract updateSubscriptionPlan(input: {
-    externalSubscriptionId: string
-    newExternalPriceId: string
-    quantity: number
-    prorationAmountCents?: number
-  }): Promise<void>
-
-  abstract cancelSubscription(input: {
-    externalSubscriptionId: string
-    immediately: boolean
-  }): Promise<void>
-
-  abstract reactivateSubscription(input: {
-    externalSubscriptionId: string
-  }): Promise<void>
-
-  abstract verifyAndParseWebhook(input: {
-    rawBody: Buffer
-    signatureHeader: string
-  }): Promise<NormalizedPaymentWebhookEvent>
+// contracts/payment.gateway.ts
+interface IdempotentInput {
+  /** Created by the use case: the same one in every attempt of an operation. */
+  readonly idempotencyKey: string;
 }
+
+export interface CreateCheckoutSessionInput extends IdempotentInput {
+  /** Price of one unit in each `billingInterval`. */
+  readonly amountCents: number;
+  readonly billingInterval: PaymentBillingInterval;
+  readonly cancelUrl: string;
+  readonly currency: PaymentCurrency;
+  /** Text the customer sees at the checkout. */
+  readonly description: string;
+  /** `null` for a provider without a price catalog. */
+  readonly externalPriceId: string | null;
+  readonly organizationId: string;
+  readonly planCode: string;
+  readonly quantity: number;
+  readonly successUrl: string;
+}
+
+export interface CheckoutSession {
+  readonly checkoutUrl: string;
+  readonly sessionId: string;
+}
+
+export interface UpdateSubscriptionPlanInput extends IdempotentInput {
+  readonly externalSubscriptionId: string;
+  /** Price of one unit in each `newBillingInterval`. */
+  readonly newAmountCents: number;
+  readonly newBillingInterval: PaymentBillingInterval;
+  /** `null` for a provider without a price catalog. */
+  readonly newExternalPriceId: string | null;
+  readonly newPlanCode: string;
+  readonly prorationAmountCents?: number;
+  readonly quantity: number;
+}
+
+export interface CancelSubscriptionInput extends IdempotentInput {
+  readonly externalSubscriptionId: string;
+  /** `false` keeps it active until the end of the paid period. */
+  readonly immediately: boolean;
+}
+
+export interface ReactivateSubscriptionInput extends IdempotentInput {
+  readonly externalSubscriptionId: string;
+}
+
+export interface VerifyWebhookInput {
+  /** The body as received: parsing it first breaks the signature. */
+  readonly rawBody: Buffer;
+  /** Empty when the request came without the header. */
+  readonly signatureHeader: string;
+}
+
+/**
+ * Recurring payments of one provider (ADR-0043). Business failures are a
+ * `Left`; a transient one is thrown and answers `503` (ADR-0035).
+ */
+export abstract class PaymentGateway {
+  abstract readonly provider: PaymentProvider;
+
+  /** The subscription only exists after the customer pays at `checkoutUrl`. */
+  abstract createCheckoutSession(
+    input: CreateCheckoutSessionInput,
+    signal?: AbortSignal
+  ): Promise<
+    Either<UnsupportedCurrencyError | PaymentRejectedError, CheckoutSession>
+  >;
+
+  abstract updateSubscriptionPlan(
+    input: UpdateSubscriptionPlanInput,
+    signal?: AbortSignal
+  ): Promise<
+    Either<ExternalSubscriptionNotFoundError | PaymentRejectedError, void>
+  >;
+
+  /** Canceling a subscription that is already canceled is a success. */
+  abstract cancelSubscription(
+    input: CancelSubscriptionInput,
+    signal?: AbortSignal
+  ): Promise<
+    Either<ExternalSubscriptionNotFoundError | PaymentRejectedError, void>
+  >;
+
+  /** Undoes a scheduled cancellation; one already canceled is rejected. */
+  abstract reactivateSubscription(
+    input: ReactivateSubscriptionInput,
+    signal?: AbortSignal
+  ): Promise<
+    Either<ExternalSubscriptionNotFoundError | PaymentRejectedError, void>
+  >;
+
+  /** Local check, with no call to the provider. */
+  abstract verifyAndParseWebhook(
+    input: VerifyWebhookInput
+  ): Promise<
+    Either<InvalidWebhookSignatureError, NormalizedPaymentWebhookEvent>
+  >;
+}
+
+// contracts/payment-webhook-event.ts
+interface WebhookEventBase {
+  /** Name the provider gives to the event, such as `invoice.paid`. */
+  readonly eventType: string;
+  /** With the provider, identifies the event: each one is processed once. */
+  readonly externalEventId: string;
+}
+
+interface SubscriptionWebhookEvent extends WebhookEventBase {
+  readonly externalCustomerId: string;
+  readonly externalSubscriptionId: string;
+  /** `null` when the provider did not return the one sent at the checkout. */
+  readonly organizationId: string | null;
+  /** `null` when the provider did not return the current one. */
+  readonly planCode: string | null;
+}
+
+interface InvoiceWebhookEvent extends SubscriptionWebhookEvent {
+  readonly amountCents: number;
+  readonly currency: PaymentCurrency;
+  readonly externalInvoiceId: string;
+  readonly hostedInvoiceUrl: string | null;
+  readonly periodEnd: Date;
+  readonly periodStart: Date;
+}
+
+export interface InvoicePaidWebhookEvent extends InvoiceWebhookEvent {
+  readonly paidAt: Date;
+  readonly type: "INVOICE_PAID";
+}
+
+export interface InvoicePaymentFailedWebhookEvent extends InvoiceWebhookEvent {
+  readonly failedAt: Date;
+  readonly failureReason: string | null;
+  readonly type: "INVOICE_PAYMENT_FAILED";
+}
+
+export interface SubscriptionEndedWebhookEvent
+  extends SubscriptionWebhookEvent {
+  readonly endedAt: Date;
+  readonly type: "SUBSCRIPTION_ENDED";
+}
+
+/** An event that does not matter to the billing; never an error. */
+export interface IgnoredWebhookEvent extends WebhookEventBase {
+  readonly type: "IGNORED";
+}
+
+/** Webhook of any provider in the language of the billing (ADR-0043). */
+export type NormalizedPaymentWebhookEvent =
+  | InvoicePaidWebhookEvent
+  | InvoicePaymentFailedWebhookEvent
+  | SubscriptionEndedWebhookEvent
+  | IgnoredWebhookEvent;
 ```
+
+O provedor vem da `PaymentGatewayFactory.resolve(provider)`, que devolve `Left(PaymentProviderNotConfiguredError)` quando falta alguma variável dele no env. Não há troca automática de provedor ([ADR-0005](../../decisions/0005-biblioteca-de-resiliencia.md)).
 
 ### 4.3. Facade Consumida pelo `billing` (`TenancyFacadeContract`)
 
