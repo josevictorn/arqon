@@ -21,6 +21,16 @@ export const OTEL_LOGS_EXPORTERS = ["otlp", "none"] as const;
 /** Entrypoint of the process: `main.ts` or `main.worker.ts` (T4.03a). */
 export const PROCESS_ROLES = ["api", "worker"] as const;
 
+/**
+ * What each payment provider needs; it is configured only with all of them
+ * (ADR-0043). `ASAAS_BASE_URL` has no default, so that production never talks
+ * to the sandbox by accident.
+ */
+export const PAYMENT_PROVIDER_ENV = {
+  asaas: ["ASAAS_API_KEY", "ASAAS_BASE_URL", "ASAAS_WEBHOOK_TOKEN"],
+  stripe: ["STRIPE_SECRET_KEY", "STRIPE_WEBHOOK_SECRET"],
+} as const;
+
 export type NodeEnv = (typeof NODE_ENVS)[number];
 export type LogLevel = (typeof LOG_LEVELS)[number];
 export type OtelLogsExporter = (typeof OTEL_LOGS_EXPORTERS)[number];
@@ -139,6 +149,12 @@ const ed25519Key = (
     return key;
   });
 
+/** `KEY=` in the env is the same as no `KEY`. */
+const emptyAsUnset = <T extends z.ZodType>(schema: T) =>
+  z.preprocess((value) => (value === "" ? undefined : value), schema);
+
+const paymentCredential = emptyAsUnset(z.string().optional());
+
 const s3Setting = z.string({ error: S3_MESSAGE }).min(1, { error: S3_MESSAGE });
 
 const jwtKeyIdSchema = z
@@ -176,6 +192,15 @@ export const envSchema = z
     APP_WEB_URL: z
       .url({ error: APP_WEB_URL_MESSAGE, protocol: HTTP_PROTOCOL })
       .transform((url) => url.replace(TRAILING_SLASHES, "")),
+    ASAAS_API_KEY: paymentCredential,
+    /** Sandbox or production; no final `/`. */
+    ASAAS_BASE_URL: emptyAsUnset(
+      z
+        .url({ protocol: HTTP_PROTOCOL })
+        .transform((url) => url.replace(TRAILING_SLASHES, ""))
+        .optional()
+    ),
+    ASAAS_WEBHOOK_TOKEN: paymentCredential,
     CORS_ORIGINS: commaSeparated(z.url({ protocol: HTTP_PROTOCOL })),
     /**
      * Direct connection for the `LISTEN` of the delivery worker (ADR-0039);
@@ -257,6 +282,10 @@ export const envSchema = z
       .int()
       .positive()
       .default(DEFAULT_OUTBOX_RETENTION_DAYS),
+    /** The one production cannot boot without; the others are optional. */
+    PAYMENT_DEFAULT_PROVIDER: emptyAsUnset(
+      z.enum(["stripe", "asaas"]).default("stripe")
+    ),
     PORT: z.coerce.number().int().min(1).max(MAX_PORT).default(DEFAULT_PORT),
     /**
      * Set by the `start:worker` / `dev:worker` scripts, not by `.env`: names
@@ -320,6 +349,8 @@ export const envSchema = z
     /** TLS from the start (port 465); otherwise STARTTLS when offered. */
     SMTP_SECURE: z.stringbool().default(false),
     SMTP_USER: z.string().min(1).optional(),
+    STRIPE_SECRET_KEY: paymentCredential,
+    STRIPE_WEBHOOK_SECRET: paymentCredential,
     /** Trust `X-Forwarded-*` (only behind a known proxy / load balancer). */
     TRUST_PROXY: z.stringbool().default(false),
     /** Probes and `/metrics` of the worker process (`main.worker.ts`). */
@@ -344,6 +375,18 @@ export const envSchema = z
         message: "SMTP_USER and SMTP_PASSWORD go together",
         path: [env.SMTP_USER === undefined ? "SMTP_USER" : "SMTP_PASSWORD"],
       });
+    }
+    if (env.NODE_ENV === "production") {
+      const provider = env.PAYMENT_DEFAULT_PROVIDER;
+      for (const key of PAYMENT_PROVIDER_ENV[provider]) {
+        if (env[key] === undefined) {
+          context.addIssue({
+            code: "custom",
+            message: `Required in production while PAYMENT_DEFAULT_PROVIDER is "${provider}"`,
+            path: [key],
+          });
+        }
+      }
     }
     const keyIds = [
       env.JWT_KEY_ID,

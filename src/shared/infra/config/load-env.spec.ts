@@ -60,6 +60,17 @@ const VALID: NodeJS.ProcessEnv = {
   S3_SECRET_KEY: "secret",
   SMTP_HOST: "smtp.acme.test",
   SMTP_PORT: "587",
+  STRIPE_SECRET_KEY: "stripe-key",
+  STRIPE_WEBHOOK_SECRET: "stripe-webhook",
+};
+
+const NO_PAYMENT: NodeJS.ProcessEnv = {
+  ASAAS_API_KEY: "",
+  ASAAS_BASE_URL: "",
+  ASAAS_WEBHOOK_TOKEN: "",
+  PAYMENT_DEFAULT_PROVIDER: "",
+  STRIPE_SECRET_KEY: "",
+  STRIPE_WEBHOOK_SECRET: "",
 };
 
 const issuesOf = (source: NodeJS.ProcessEnv): EnvValidationIssue[] =>
@@ -161,6 +172,8 @@ describe("parseEnv", () => {
     ["MAIL_FROM", "Acme"],
     ["MAIL_FROM", "a@acme.test, b@acme.test"],
     ["MAIL_FROM", "Acme\r\nBcc: x <a@acme.test>"],
+    ["PAYMENT_DEFAULT_PROVIDER", "paypal"],
+    ["ASAAS_BASE_URL", "ftp://api.asaas.test"],
     ["JWT_ACCESS_EXPIRES_IN", "900"],
     ["JWT_ACCESS_EXPIRES_IN", "1500ms"],
     ["JWT_REFRESH_EXPIRES_IN", "1week"],
@@ -223,6 +236,58 @@ describe("parseEnv", () => {
     expect(issuesOf({ ...VALID, ...login })).toEqual([
       { key, message: "SMTP_USER and SMTP_PASSWORD go together" },
     ]);
+  });
+
+  it.each(["development", "test"])(
+    "takes empty payment variables in %s as not configured",
+    (nodeEnv) => {
+      const { value } = parseEnv({
+        ...VALID,
+        ...NO_PAYMENT,
+        NODE_ENV: nodeEnv,
+      });
+
+      expect(value).toMatchObject({
+        ASAAS_API_KEY: undefined,
+        ASAAS_BASE_URL: undefined,
+        ASAAS_WEBHOOK_TOKEN: undefined,
+        PAYMENT_DEFAULT_PROVIDER: "stripe",
+        STRIPE_SECRET_KEY: undefined,
+        STRIPE_WEBHOOK_SECRET: undefined,
+      });
+    }
+  );
+
+  it.each([
+    ["stripe", ["STRIPE_SECRET_KEY", "STRIPE_WEBHOOK_SECRET"]],
+    ["asaas", ["ASAAS_API_KEY", "ASAAS_BASE_URL", "ASAAS_WEBHOOK_TOKEN"]],
+  ])(
+    "asks in production only for the variables of the default provider %s",
+    (provider, keys) => {
+      const issues = issuesOf({
+        ...VALID,
+        ...NO_PAYMENT,
+        PAYMENT_DEFAULT_PROVIDER: provider,
+      });
+
+      expect(issues).toEqual(
+        keys.map((key) => ({
+          key,
+          message: expect.stringContaining("PAYMENT_DEFAULT_PROVIDER"),
+        }))
+      );
+    }
+  );
+
+  it("drops the final slash of ASAAS_BASE_URL", () => {
+    const { value } = parseEnv({
+      ...VALID,
+      ASAAS_BASE_URL: "https://api.asaas.test/v3/",
+    });
+
+    expect(value).toMatchObject({
+      ASAAS_BASE_URL: "https://api.asaas.test/v3",
+    });
   });
 
   it("keeps the sub-path of APP_WEB_URL and drops the final slash", () => {
@@ -342,6 +407,7 @@ describe("parseEnv", () => {
       OTEL_SDK_DISABLED: false,
       OTEL_SERVICE_NAME: "acme-cloud-api",
       OUTBOX_RETENTION_DAYS: 7,
+      PAYMENT_DEFAULT_PROVIDER: "stripe",
       PORT: 3000,
       PROCESS_ROLE: "api",
       RATE_LIMIT_DEFAULT_LIMIT: 100,
@@ -359,6 +425,8 @@ describe("parseEnv", () => {
       SMTP_HOST: "smtp.acme.test",
       SMTP_PORT: 587,
       SMTP_SECURE: false,
+      STRIPE_SECRET_KEY: "stripe-key",
+      STRIPE_WEBHOOK_SECRET: "stripe-webhook",
       TRUST_PROXY: false,
       WORKER_PORT: 3100,
     });

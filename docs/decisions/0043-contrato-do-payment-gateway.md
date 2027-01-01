@@ -3,6 +3,7 @@
 - **Status:** Aceito
 - **Data:** 2026-12-30
 - **Aceito em:** 2026-12-30
+- **Atualizado:** 2027-01-01 — adendo com campos que faltavam no contrato. A decisão não mudou.
 - **Decisores:** José Victor
 - **Tasks relacionadas:** T5.04a, T5.04b, T5.05, T7.03, T7.04, T7.05
 - **Docs afetados:** [billing/spec.md](../modules/billing/spec.md) §4.2, [05-integrations-resilience.md](../architecture/05-integrations-resilience.md)
@@ -39,6 +40,16 @@ O contrato da [spec do `billing`](../modules/billing/spec.md) §4.2 não pode se
 3. `NormalizedPaymentWebhookEvent` é uma união por `type`: `INVOICE_PAID`, `INVOICE_PAYMENT_FAILED`, `SUBSCRIPTION_ENDED` e `IGNORED`. Todos trazem `externalEventId`. Os três primeiros trazem `externalSubscriptionId`, `externalCustomerId` e `organizationId` (`string | null`).
 4. O adapter do Stripe usa o SDK oficial (`stripe`) com as tentativas automáticas desligadas (`maxNetworkRetries: 0`), porque o `@Resilient` já repete. O do Asaas usa `fetch`.
 5. No Asaas, um checkout repetido após timeout é aceito: só uma URL chega ao usuário.
+
+### Adendo (2027-01-01, T5.04a)
+
+Campos que faltavam nos itens 1 e 3:
+
+1. `updateSubscriptionPlan` ganha `newPlanCode` e `newBillingInterval`. Sem eles, os metadados da assinatura no provedor ficariam com o plano antigo, e o Asaas não receberia a troca de mensal para anual.
+2. `cancelSubscription` e `reactivateSubscription` ganham `idempotencyKey`, como já pede a regra 2.
+3. Todo evento traz `eventType`, o nome dado pelo provedor, inclusive `IGNORED`: a tabela `payment_webhook_events` exige a coluna.
+4. `INVOICE_PAID`, `INVOICE_PAYMENT_FAILED` e `SUBSCRIPTION_ENDED` trazem `planCode` (`string | null`), para o `billing` saber qual plano ativar.
+5. Os eventos de fatura trazem os dados que a `Invoice` do `billing` grava: `externalInvoiceId`, `amountCents`, `currency`, `hostedInvoiceUrl`, `periodStart`, `periodEnd` e `paidAt`, ou `failedAt` e `failureReason`. O fim de assinatura traz `endedAt`.
 
 ## Consequências
 

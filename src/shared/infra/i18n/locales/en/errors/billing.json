@@ -1,0 +1,7 @@
+{
+  "external_subscription_not_found": "The subscription was not found at the payment provider.",
+  "invalid_webhook_signature": "The webhook signature is invalid.",
+  "payment_provider_not_configured": "The payment provider {provider} is not available.",
+  "payment_rejected": "The payment provider refused the operation. Check the payment details and try again.",
+  "unsupported_currency": "The payment provider {provider} does not accept the currency {currency}."
+}
