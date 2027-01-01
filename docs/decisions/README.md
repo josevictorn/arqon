@@ -54,6 +54,7 @@ Este é o **lugar único** para entender *por que* o boilerplate é como é. Lei
 | [0042](./0042-guards-de-autenticacao-e-portas-de-autorizacao.md) | Guards globais negam por padrão (`@Public()` libera) e leem sessão revogada e permissões por portas em `shared/application/auth/` | ✅ Aceito | — | 2026-12-30 |
 | [0043](./0043-contrato-do-payment-gateway.md) | Contrato do `PaymentGateway` neutro entre Stripe e Asaas: valor e intervalo, `idempotencyKey`, `Either` e evento de webhook normalizado | ✅ Aceito | — | 2026-12-30 |
 | [0044](./0044-envio-e-templates-de-email.md) | E-mail com `nodemailer`, templates tipados em TypeScript e textos no `nestjs-i18n` | ✅ Aceito | — | 2026-12-30 |
+| [0045](./0045-url-publica-de-arquivos-e-erros-do-storage.md) | Avatares por URL pública permanente (`S3_PUBLIC_URL`, leitura anônima só em `avatars/`); `4xx` do storage é falha de configuração (`500`) | ✅ Aceito | — | 2026-12-31 |
 
 Legenda: ✅ Aceito · ⏳ Proposto · ❌ Rejeitado · ♻️ Substituído
 

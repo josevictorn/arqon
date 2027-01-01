@@ -84,6 +84,8 @@ const REQUIRED_ENV = {
     "S3_ACCESS_KEY",
     "S3_SECRET_KEY",
     "S3_BUCKET",
+    "S3_FORCE_PATH_STYLE",
+    "S3_PUBLIC_URL",
     "SMTP_HOST",
     "SMTP_PORT",
     "MAIL_FROM",

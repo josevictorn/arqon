@@ -74,6 +74,9 @@ const JWT_PREVIOUS_PUBLIC_KEYS_MESSAGE =
   "Expected <kid>:<key>, with an Ed25519 public key (SPKI PEM in base64)";
 const DURATION_MESSAGE =
   'Expected a duration of whole seconds, such as "15m" or "7d"';
+/** Added in T5.02: the boot stops without them, so it says where they are. */
+const S3_MESSAGE = "Required; copy the S3_* variables from .env.example";
+const TRAILING_SLASHES = /\/+$/u;
 const MS_PER_SECOND = 1000;
 const HTTP_PROTOCOL = /^https?$/u;
 const POSTGRES_PROTOCOL = /^postgres(?:ql)?$/u;
@@ -125,6 +128,8 @@ const ed25519Key = (
     }
     return key;
   });
+
+const s3Setting = z.string({ error: S3_MESSAGE }).min(1, { error: S3_MESSAGE });
 
 const jwtKeyIdSchema = z
   .string({ error: JWT_KEY_ID_MESSAGE })
@@ -272,6 +277,18 @@ export const envSchema = z
     REDIS_URL: z.url({ protocol: REDIS_PROTOCOL }),
     /** Loads the `WorkersModule` in the API process too (ADR-0039, item 9). */
     RUN_WORKERS_IN_API: z.stringbool().default(false),
+    S3_ACCESS_KEY: s3Setting,
+    S3_BUCKET: s3Setting,
+    /** Of an S3-compatible service; AWS S3 (by region) when unset. */
+    S3_ENDPOINT: z.url({ protocol: HTTP_PROTOCOL }).optional(),
+    /** `host/bucket/key` instead of `bucket.host/key`; RustFS needs it. */
+    S3_FORCE_PATH_STYLE: z.stringbool().default(false),
+    /** Base of the permanent URLs, bucket or CDN (ADR-0045); no final `/`. */
+    S3_PUBLIC_URL: z
+      .url({ error: S3_MESSAGE, protocol: HTTP_PROTOCOL })
+      .transform((url) => url.replace(TRAILING_SLASHES, "")),
+    S3_REGION: s3Setting,
+    S3_SECRET_KEY: s3Setting,
     /** Trust `X-Forwarded-*` (only behind a known proxy / load balancer). */
     TRUST_PROXY: z.stringbool().default(false),
     /** Probes and `/metrics` of the worker process (`main.worker.ts`). */
