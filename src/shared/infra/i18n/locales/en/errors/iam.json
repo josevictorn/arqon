@@ -1,3 +1,7 @@
 {
-  "session_expired_or_revoked": "Your session has ended. Log in again."
+  "invalid_email": "Enter a valid e-mail address.",
+  "invalid_user_name": "The name must have between 2 and 120 characters.",
+  "session_expired_or_revoked": "Your session has ended. Log in again.",
+  "unsupported_locale": "This language is not supported.",
+  "weak_password": "The password must have between 8 and 128 characters, with at least one letter and one number."
 }
