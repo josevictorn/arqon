@@ -47,6 +47,21 @@ stateDiagram-v2
 | `PENDING_DELETION` | `deletionRequestedAt !== null && anonymizedAt === null` | ⚠️ Gera `reactivationToken` após validar 1FA (+ MFA) | ✅ |
 | `ANONYMIZED` | `anonymizedAt !== null` | ❌ (`IAM.INVALID_CREDENTIALS`) | ❌ (ignorado silenciosamente) |
 
+**Transições aceitas pelo `User`.** As demais retornam `IAM.INVALID_ACCOUNT_STATE` (INV-19) sem alterar nada; o use case pode trocá-lo por um erro mais específico.
+
+| Método | `UNVERIFIED` | `ACTIVE` | `PENDING_DELETION` | `ANONYMIZED` |
+|---|---|---|---|---|
+| `verifyEmail` | ✅ | ❌ | ❌ | ❌ |
+| `changePassword` | ✅ | ✅ | ✅ | ❌ |
+| `enableMfa` / `disableMfa` (INV-12) | ❌ | ✅ | ❌ | ❌ |
+| `updateProfile` | ❌ | ✅ | ❌ | ❌ |
+| `scheduleDeletion` | ❌ | ✅ | ❌ | ❌ |
+| `cancelDeletion` | ❌ | ❌ | ✅ | ❌ |
+| `anonymize` | ❌ | ❌ | ✅ | ❌ |
+
+- `anonymize` exige `now >= deletionScheduledFor`. `cancelDeletion` vale mesmo depois dessa data, enquanto a conta não for anonimizada.
+- A anonimização mantém `locale`, `emailVerifiedAt` e as datas de exclusão, que não identificam a pessoa.
+
 ### 1.3. Motivos de Revogação de Sessão (`SessionRevokeReason`)
 `'USER_LOGOUT' | 'REVOKED_BY_USER' | 'TOKEN_REUSE_DETECTED' | 'PASSWORD_RESET' | 'PASSWORD_CHANGED' | 'MFA_ENABLED' | 'ACCOUNT_DELETION_REQUESTED'`
 
@@ -76,6 +91,7 @@ Toda violação retorna `Left<DomainError>` com `code` e `i18nKey` traduzidos em
 | **INV-16** | E-mail deve ter formato válido, ≤ 254 chars e não usar o domínio reservado `deleted.invalid` | `IAM.INVALID_EMAIL` | `errors.iam.invalid_email` | `422 Unprocessable Entity` |
 | **INV-17** | Nome deve ter 2–120 chars depois do `trim()` | `IAM.INVALID_USER_NAME` | `errors.iam.invalid_user_name` | `422 Unprocessable Entity` |
 | **INV-18** | Idioma deve ser `en` ou `pt-BR` | `IAM.UNSUPPORTED_LOCALE` | `errors.iam.unsupported_locale` | `422 Unprocessable Entity` |
+| **INV-19** | Transição do `User` só é aceita nos estados da §1.2, e a anonimização só a partir de `deletionScheduledFor` | `IAM.INVALID_ACCOUNT_STATE` | `errors.iam.invalid_account_state` | `409 Conflict` |
 
 ---
 
