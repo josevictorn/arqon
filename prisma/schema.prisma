@@ -72,3 +72,29 @@ model EventDelivery {
   @@unique([eventId, consumer])
   @@map("event_deliveries")
 }
+
+/// Identity account (`iam`). Global data: no `organization_id`, so no RLS.
+/// Only the `iam` module reads or writes it.
+model User {
+  id                     String    @id @db.Uuid
+  name                   String    @db.VarChar(120)
+  /// Normalized by the `Email` value object (trimmed, lower case).
+  email                  String    @unique @db.VarChar(254)
+  /// `null` only after the account is anonymized.
+  passwordHash           String?   @map("password_hash")
+  avatarKey              String?   @map("avatar_key") @db.VarChar(255)
+  locale                 String    @default("pt-BR") @db.VarChar(10)
+  emailVerifiedAt        DateTime? @map("email_verified_at") @db.Timestamptz(3)
+  mfaTotpSecretEncrypted String?   @map("mfa_totp_secret_encrypted")
+  mfaTotpEnabledAt       DateTime? @map("mfa_totp_enabled_at") @db.Timestamptz(3)
+  deletionRequestedAt    DateTime? @map("deletion_requested_at") @db.Timestamptz(3)
+  deletionScheduledFor   DateTime? @map("deletion_scheduled_for") @db.Timestamptz(3)
+  anonymizedAt           DateTime? @map("anonymized_at") @db.Timestamptz(3)
+  createdAt              DateTime  @map("created_at") @db.Timestamptz(3)
+  updatedAt              DateTime  @map("updated_at") @db.Timestamptz(3)
+  /// Optimistic lock (ADR-0030): 1 on insert, + 1 on each update.
+  version                Int
+
+  @@index([deletionScheduledFor], map: "idx_users_deletion_scheduled_for")
+  @@map("users")
+}

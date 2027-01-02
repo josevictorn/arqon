@@ -1,4 +1,5 @@
 import { Module } from "@nestjs/common";
+import { IamModule } from "@/modules/iam/iam.module";
 import { RedisModule } from "@/shared/infra/cache/redis.module";
 import { EnvModule } from "@/shared/infra/config/env.module";
 import { RequestContextModule } from "@/shared/infra/context/request-context.module";
@@ -33,6 +34,7 @@ import { ResilienceModule } from "@/shared/infra/resilience/resilience.module";
     ResilienceModule,
     MessagingModule,
     WorkersModule,
+    IamModule,
   ],
 })
 export class WorkerAppModule {}
