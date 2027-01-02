@@ -151,7 +151,7 @@ flowchart LR
 
 | ID | Task | Depende de | ADRs | Status |
 |---|---|---|---|---|
-| [T6.01a](./tasks/T6.01a-user-value-objects.md) | Value objects do usuário: `Email`, `UserName`, `Password` e `SupportedLocale` | F4, F5 | 0014, 0026 | 👀 |
+| [T6.01a](./tasks/T6.01a-user-value-objects.md) | Value objects do usuário: `Email`, `UserName`, `Password` e `SupportedLocale` | F4, F5 | 0014, 0026 | ✅ |
 | [T6.01b](./tasks/T6.01b-user-aggregate.md) | Agregado `User` e máquina de estados da conta | T6.01a | 0009, 0014 | 📝 |
 | [T6.02a](./tasks/T6.02a-users-persistence-and-iam-module.md) | Tabela `users`, `PrismaUsersRepository` e `IamModule` | T6.01b | 0014, 0030, 0031, 0041 | 📝 |
 | [T6.02b](./tasks/T6.02b-atomic-ephemeral-state-and-one-time-tokens.md) | Operações atômicas no `CacheGateway` e tokens de uso único | T6.02a | [0047](../decisions/0047-operacoes-atomicas-para-estado-efemero-no-redis.md) | 📝 |
