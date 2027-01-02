@@ -29,8 +29,8 @@ export abstract class CacheGateway {
   abstract delete(key: string): Promise<void>;
 
   /**
-   * Removes every key that starts with `prefix`, e.g. `permissions:org:{orgId}:`
-   * (ADR-0016: revocation takes effect immediately).
+   * Removes every key that starts with `prefix`. Not for `permissions:org:*`:
+   * that cache is invalidated by `PermissionCacheInvalidationPort` (ADR-0046).
    */
   abstract deleteByPrefix(prefix: string): Promise<void>;
 }

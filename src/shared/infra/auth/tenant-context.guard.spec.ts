@@ -2,21 +2,27 @@ import { subject } from "@casl/ability";
 import type { ExecutionContext } from "@nestjs/common";
 import { Reflector } from "@nestjs/core";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { memberAuthorizationCacheKey } from "@/shared/application/auth/member-authorization.port";
+import type { MemberAuthorizationContext } from "@/shared/application/auth/member-authorization.port";
+import { TooManyRequestsError } from "@/shared/core/errors/common-errors";
+import { left, right } from "@/shared/core/logic/either";
 import { DomainErrorHttpException } from "@/shared/infra/http/errors/domain-error-http.exception";
 import { fakeUuidV7 } from "@/test/factories/fake-ids";
 import { FakeCacheGateway } from "@/test/fakes/fake-cache-gateway";
 import { ManualClock } from "@/test/fakes/fake-clock";
 import { FakeMemberAuthorization } from "@/test/fakes/fake-member-authorization";
 import { FakeRequestContext } from "@/test/fakes/fake-request-context";
+import { deferred } from "@/test/support/deferred";
 import { TenantAbilityFactory } from "./casl/tenant-ability.factory";
 import { currentTenantOf } from "./current-tenant.decorator";
 import { setAuthenticatedUser } from "./current-user.decorator";
-import { Public } from "./public.decorator";
 import {
   MEMBER_AUTHORIZATION_TTL_SECONDS,
-  TenantContextGuard,
-} from "./tenant-context.guard";
+  MemberAuthorizationCache,
+} from "./member-authorization.cache";
+import type { MemberLookupLimiter } from "./member-lookup.limiter";
+import { Public } from "./public.decorator";
+import { RedisPermissionCacheInvalidation } from "./redis-permission-cache-invalidation";
+import { TenantContextGuard } from "./tenant-context.guard";
 
 const UUID_V4 = "3f2504e0-4f89-41d3-9a0c-0305e82c3301";
 
@@ -42,6 +48,7 @@ interface RequestOptions {
 const denial = (code: string, httpStatus: number) => ({ code, httpStatus });
 const INVALID = denial("TENANCY.INVALID_ORGANIZATION_CONTEXT", 400);
 const NOT_A_MEMBER = denial("TENANCY.NOT_A_MEMBER_OF_ORGANIZATION", 403);
+const TOO_MANY = denial("COMMON.TOO_MANY_REQUESTS", 429);
 const MFA_REQUIRED = denial("TENANCY.MFA_REQUIRED_BY_ORGANIZATION", 403);
 
 describe("TenantContextGuard", () => {
@@ -52,16 +59,23 @@ describe("TenantContextGuard", () => {
   let members: FakeMemberAuthorization;
   let requestContext: FakeRequestContext;
   let guard: TenantContextGuard;
+  let invalidation: RedisPermissionCacheInvalidation;
+  const consume = vi.fn();
+  const header = vi.fn();
+  const setLog = vi.fn();
 
   const contextOf = ({
     handler = TenantController.prototype.locked,
-    header,
+    header: organizationHeader,
     mfa = false,
     params = {},
     type = "http",
   }: RequestOptions = {}): ExecutionContext => {
     const request = {
-      headers: header === undefined ? {} : { "x-organization-id": header },
+      headers:
+        organizationHeader === undefined
+          ? {}
+          : { "x-organization-id": organizationHeader },
       params,
     };
     setAuthenticatedUser(request, { mfa, sessionId: fakeUuidV7(), userId });
@@ -69,7 +83,10 @@ describe("TenantContextGuard", () => {
       getClass: () => TenantController,
       getHandler: () => handler,
       getType: () => type,
-      switchToHttp: () => ({ getRequest: () => request }),
+      switchToHttp: () => ({
+        getRequest: () => request,
+        getResponse: () => ({ header }),
+      }),
     } as unknown as ExecutionContext;
   };
 
@@ -100,12 +117,18 @@ describe("TenantContextGuard", () => {
     members = new FakeMemberAuthorization();
     members.addMember({ organizationId, userId });
     requestContext = new FakeRequestContext();
+    invalidation = new RedisPermissionCacheInvalidation(cache);
+    consume.mockReset().mockResolvedValue(right(undefined));
+    header.mockReset();
+    setLog.mockReset();
     guard = new TenantContextGuard(
       new Reflector(),
-      cache,
+      new MemberAuthorizationCache(cache),
+      { consume } as unknown as MemberLookupLimiter,
       members,
       requestContext,
-      new TenantAbilityFactory({ set: vi.fn() })
+      new TenantAbilityFactory({ set: vi.fn() }),
+      { set: setLog }
     );
   });
 
@@ -241,7 +264,7 @@ describe("TenantContextGuard", () => {
     await expectDenied({ header: organizationId }, NOT_A_MEMBER);
   });
 
-  it("asks the port again after one hour or once the key is deleted", async () => {
+  it("asks the port again after one hour or an invalidation", async () => {
     const access = () =>
       guard.canActivate(contextOf({ header: organizationId }));
 
@@ -253,13 +276,64 @@ describe("TenantContextGuard", () => {
     await access();
     expect(members.calls).toHaveLength(2);
 
-    await cache.delete(memberAuthorizationCacheKey({ organizationId, userId }));
+    await invalidation.invalidateOrganization(organizationId.toUpperCase());
+    await access();
+    await access();
+    expect(members.calls).toHaveLength(3);
+
+    await invalidation.invalidateOrganization(fakeUuidV7());
     await access();
     expect(members.calls).toHaveLength(3);
   });
 
+  it("does not restore the access with a lookup older than the invalidation", async () => {
+    const stale = await members.getContext({ organizationId, userId });
+    const lookup = deferred<MemberAuthorizationContext>();
+    const asked = vi
+      .spyOn(members, "getContext")
+      .mockReturnValueOnce(lookup.promise);
+    const slow = guard.canActivate(contextOf({ header: organizationId }));
+    await vi.waitFor(() => expect(asked).toHaveBeenCalled());
+
+    members.removeMember({ organizationId, userId });
+    await invalidation.invalidateOrganization(organizationId);
+    lookup.resolve(stale);
+    await expect(slow).resolves.toBe(true);
+
+    // The late entry was written, but under the old version.
+    expect(cache.keys()).toContain(
+      `permissions:org:${organizationId}:user:${userId}`
+    );
+    const next = guard.canActivate(contextOf({ header: organizationId }));
+    await expect(next).rejects.toMatchObject({ domainError: NOT_A_MEMBER });
+  });
+
+  it("counts only the lookups, and refuses over the limit", async () => {
+    await guard.canActivate(contextOf({ header: organizationId }));
+    expect(consume.mock.calls).toEqual([[userId]]);
+
+    consume.mockResolvedValue(left(new TooManyRequestsError(42)));
+    await expect(
+      guard.canActivate(contextOf({ header: fakeUuidV7() }))
+    ).rejects.toMatchObject({ domainError: TOO_MANY });
+    expect(members.calls).toHaveLength(1);
+    expect(header.mock.calls).toEqual([["Retry-After", 42]]);
+    expect(setLog).toHaveBeenCalledWith({
+      rateLimitScope: "user",
+      rateLimitThrottler: "member-lookup",
+    });
+
+    // What is in the cache goes on working, without being counted.
+    consume.mockClear();
+    await expect(
+      guard.canActivate(contextOf({ header: organizationId }))
+    ).resolves.toBe(true);
+    expect(consume).not.toHaveBeenCalled();
+  });
+
   it.each([
     ["cache read", () => vi.spyOn(cache, "get")],
+    ["lookup counter", () => consume],
     ["port", () => vi.spyOn(members, "getContext")],
     ["cache write", () => vi.spyOn(cache, "set")],
   ])("fails without a tenant when the %s fails", async (_case, spy) => {

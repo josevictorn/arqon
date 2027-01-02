@@ -64,6 +64,8 @@ Antes de chamar a porta, o guard soma 1 a um contador do usuário; acima do limi
 1. **Versão:** chave `permissions:org:{orgId}:version`, com um UUIDv7 novo a cada invalidação e TTL de 2 h. O TTL precisa ser maior que o da entrada (1 h) somado à duração de uma consulta. Versão ausente equivale a `null` e também é comparada.
 2. **Leitura:** o guard lê a versão **antes** de chamar a porta e grava a entrada com essa versão.
 3. **Invalidação:** uma porta em `shared/application/auth/`, implementada em `shared/infra/auth/`, é a única que grava a versão. O `tenancy` a chama **depois** do commit.
+   - **Commands** a chamam logo depois do `uow.execute`.
+   - **Subscribers** não a chamam: eles rodam na transação da entrega, antes do commit. O `OnUserAnonymizedSubscriber` emite `tenancy.member.removed.v1` por organização, e um segundo consumidor, `tenancy.permission-cache-subscriber`, chama a porta (definido na T5.06d). A entrega só existe depois do commit, e a fila repete se o Redis falhar. A alternativa, um `afterCommit` no `UnitOfWork`, mudaria o [ADR-0030](./0030-contrato-do-unit-of-work.md) e perderia a invalidação se o processo caísse logo após o commit.
 4. **Limite:** 30 consultas por minuto por usuário, somando todas as rotas, no mesmo storage do `RateLimitGuard`. O excesso responde `429 COMMON.TOO_MANY_REQUESTS` com `Retry-After`.
 
 O valor de 30 por minuto é uma estimativa inicial, sem medição.
@@ -71,12 +73,12 @@ O valor de 30 por minuto é uma estimativa inicial, sem medição.
 ## Consequências
 
 - **Positivas:** a corrida deixa de estender um acesso revogado; testar ids em massa não sobrecarrega o PostgreSQL.
-- **Negativas / trade-offs aceitos:** uma leitura a mais no Redis por requisição com tenant; mais consultas à porta logo após mudanças de membros.
+- **Negativas / trade-offs aceitos:** uma leitura a mais no Redis por requisição com tenant; mais consultas à porta logo após mudanças de membros; na anonimização, a revogação espera a fila, e vale o TTL da entrada se a entrega terminar em `FAILED`.
 - **Fora desta decisão:** se o Redis falhar entre o commit e a invalidação, a entrada antiga vale até o TTL. A versão também depende de o Redis não descartar chaves por falta de memória.
 - **Ações decorrentes:** implementar na [T5.06d](../roadmap/tasks/T5.06d-versioned-permission-cache.md), antes da T8.03, a primeira que invalida o cache; testar a corrida com uma porta que só responde depois da invalidação; testar o `429` com ids aleatórios.
 
 ## Regras para a IA
 
-1. Nunca apague nem grave `permissions:org:*` fora de `src/shared/infra/auth/`: invalide pela porta, depois do commit.
+1. Nunca apague nem grave `permissions:org:*` fora de `src/shared/infra/auth/`: invalide pela porta, depois do commit. Dentro de um subscriber, emita o evento e invalide em outro consumidor.
 2. Leia a versão antes de consultar a `MemberAuthorizationPort`, nunca depois.
 3. Toda consulta à `MemberAuthorizationPort` feita pelo guard passa antes pelo contador do usuário.
