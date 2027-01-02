@@ -1,0 +1,50 @@
+import { DomainError } from "@/shared/core/errors/domain-error";
+
+/*
+ * None of these errors carries the refused value in `args`: an e-mail or a
+ * password must not reach responses or logs.
+ */
+
+/** Malformed, longer than 254 characters, or in the reserved `deleted.invalid` domain. */
+export class InvalidEmailError extends DomainError {
+  constructor() {
+    super({
+      code: "IAM.INVALID_EMAIL",
+      httpStatus: 422,
+      i18nKey: "errors.iam.invalid_email",
+    });
+  }
+}
+
+/** Shorter than 2 or longer than 120 characters after `trim`. */
+export class InvalidUserNameError extends DomainError {
+  constructor() {
+    super({
+      code: "IAM.INVALID_USER_NAME",
+      httpStatus: 422,
+      i18nKey: "errors.iam.invalid_user_name",
+    });
+  }
+}
+
+/** The password does not satisfy the policy (INV-02). */
+export class WeakPasswordError extends DomainError {
+  constructor() {
+    super({
+      code: "IAM.WEAK_PASSWORD",
+      httpStatus: 422,
+      i18nKey: "errors.iam.weak_password",
+    });
+  }
+}
+
+/** The language is not one the platform is translated to. */
+export class UnsupportedLocaleError extends DomainError {
+  constructor() {
+    super({
+      code: "IAM.UNSUPPORTED_LOCALE",
+      httpStatus: 422,
+      i18nKey: "errors.iam.unsupported_locale",
+    });
+  }
+}

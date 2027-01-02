@@ -19,10 +19,12 @@
 |---|---|---|---|
 | **Aggregate Root** | `User` | `UniqueEntityID` (UUIDv7) | Conta de identidade da pessoa na plataforma.<br/>**Props:** `name: UserName`, `email: Email`, `passwordHash: string \| null`, `avatarKey: string \| null`, `locale: SupportedLocale` (`'en' \| 'pt-BR'`), `emailVerifiedAt: Date \| null`, `mfaTotpSecretEncrypted: string \| null`, `mfaTotpEnabledAt: Date \| null`, `deletionRequestedAt: Date \| null`, `deletionScheduledFor: Date \| null`, `anonymizedAt: Date \| null`, `createdAt: Date`, `updatedAt: Date` |
 | **Aggregate Root** | `Session` | `UniqueEntityID` (UUIDv7) | Sessão autenticada de um dispositivo, dona de uma família de refresh tokens. `expiresAt` é renovado a cada refresh (7 dias desde o último, sem teto), e os hashes já emitidos ficam em `session_refresh_tokens`, fora do agregado ([ADR-0048](../../decisions/0048-ciclo-de-vida-da-sessao-e-do-refresh-token.md)).<br/>**Props:** `userId: UniqueEntityID`, `currentRefreshTokenHash: string`, `mfaVerified: boolean`, `ipAddress: string`, `userAgent: string`, `lastActiveAt: Date`, `expiresAt: Date`, `revokedAt: Date \| null`, `revokeReason: SessionRevokeReason \| null`, `createdAt: Date` |
-| **Value Object** | `Email` | Valor (`value: string`) | Normaliza (`trim().toLowerCase()`), valida formato RFC 5322 simplificado e tamanho ≤ 254 chars. Suporta também o formato reservado de anonimização (`deleted+<uuid>@deleted.invalid`). |
-| **Value Object** | `UserName` | Valor (`value: string`) | Faz `trim()`, valida tamanho entre 2 e 120 caracteres. |
-| **Value Object** | `Password` | Valor (`plainText: string`) | Valida a política NIST SP 800-63B pragmática sobre a senha em texto puro antes do hash (8 a 128 caracteres, ≥ 1 letra Unicode `\p{L}`, ≥ 1 dígito `\p{N}`, preservando espaços). Nunca é persistido; gera hash via `PasswordHasherGateway`. |
+| **Value Object** | `Email` | Valor (`value: string`) | Normaliza (`trim().toLowerCase()`), valida formato RFC 5322 simplificado e tamanho ≤ 254 chars. O domínio `deleted.invalid` é reservado: `create` o recusa, e só `Email.anonymized(userId)` gera `deleted+<uuid>@deleted.invalid`. Formato aceito: parte local sem aspas, acentos ou pontos sobrando, e domínio ASCII com ao menos um ponto. |
+| **Value Object** | `UserName` | Valor (`value: string`) | Faz `trim()`, valida tamanho entre 2 e 120 caracteres (*code points*). |
+| **Value Object** | `Password` | Valor (`plainText: string`) | Valida a política NIST SP 800-63B pragmática sobre a senha em texto puro antes do hash (8 a 128 caracteres, contados em *code points*, ≥ 1 letra Unicode `\p{L}`, ≥ 1 dígito `\p{N}`, preservando espaços). Nunca é persistido; gera hash via `PasswordHasherGateway`. `toString`, `toJSON` e o `inspect` do Node mostram `[REDACTED]`. |
 | **Value Object** | `SupportedLocale` | Valor (`'en' \| 'pt-BR'`) | Idioma preferido do usuário para comunicações transacionais e UI. |
+
+`Email`, `UserName` e `SupportedLocale` têm `restore(value)`, sem validação, só para reidratar valores lidos do banco.
 
 ### 1.2. Máquina de Estados da Conta (`User.status` derivado)
 
@@ -71,6 +73,9 @@ Toda violação retorna `Left<DomainError>` com `code` e `i18nKey` traduzidos em
 | **INV-13** | Avatar deve ser `image/jpeg`, `image/png` ou `image/webp` e `<= 5_242_880` bytes; `avatarKey` deve iniciar com `avatars/{userId}/` e existir no bucket | `IAM.UNSUPPORTED_AVATAR_MIME_TYPE`<br/>`IAM.AVATAR_FILE_TOO_LARGE`<br/>`IAM.INVALID_AVATAR_KEY` | `errors.iam.unsupported_avatar_mime_type`<br/>`errors.iam.avatar_file_too_large`<br/>`errors.iam.invalid_avatar_key` | `422 Unprocessable Entity`<br/>`422 Unprocessable Entity`<br/>`400 Bad Request` |
 | **INV-14** | Usuário não pode solicitar exclusão de conta enquanto for o único `Owner` de qualquer organização ativa (`TenancyFacade`) | `IAM.CANNOT_DELETE_SOLE_ORGANIZATION_OWNER` | `errors.iam.cannot_delete_sole_organization_owner` | `409 Conflict` |
 | **INV-15** | Cancelamento de exclusão exige `reactivationToken` válido (TTL 5 min) e conta em `PENDING_DELETION` | `IAM.INVALID_OR_EXPIRED_REACTIVATION_TOKEN` | `errors.iam.invalid_or_expired_reactivation_token` | `400 Bad Request` |
+| **INV-16** | E-mail deve ter formato válido, ≤ 254 chars e não usar o domínio reservado `deleted.invalid` | `IAM.INVALID_EMAIL` | `errors.iam.invalid_email` | `422 Unprocessable Entity` |
+| **INV-17** | Nome deve ter 2–120 chars depois do `trim()` | `IAM.INVALID_USER_NAME` | `errors.iam.invalid_user_name` | `422 Unprocessable Entity` |
+| **INV-18** | Idioma deve ser `en` ou `pt-BR` | `IAM.UNSUPPORTED_LOCALE` | `errors.iam.unsupported_locale` | `422 Unprocessable Entity` |
 
 ---
 

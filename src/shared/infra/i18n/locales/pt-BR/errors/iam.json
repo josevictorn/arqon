@@ -1,3 +1,7 @@
 {
-  "session_expired_or_revoked": "Sua sessão foi encerrada. Entre novamente."
+  "invalid_email": "Informe um endereço de e-mail válido.",
+  "invalid_user_name": "O nome deve ter entre 2 e 120 caracteres.",
+  "session_expired_or_revoked": "Sua sessão foi encerrada. Entre novamente.",
+  "unsupported_locale": "Este idioma não é suportado.",
+  "weak_password": "A senha deve ter entre 8 e 128 caracteres, com pelo menos uma letra e um número."
 }
