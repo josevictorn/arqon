@@ -139,7 +139,7 @@ flowchart LR
 | [T5.06a](./tasks/T5.06a-jwt-auth-guard.md) | `JwtAuthGuard` global, `@Public()` e `@CurrentUser()` | T5.01b, T3.07 | 0015, 0016, 0029, 0042 | ✅ |
 | [T5.06b](./tasks/T5.06b-tenant-context-guard.md) | `TenantContextGuard` e `@CurrentTenant()` | T5.06a | 0016, 0017, 0042 | ✅ |
 | [T5.06c](./tasks/T5.06c-casl-policies-guard.md) | `TenantAbilityFactory`, `@CheckPolicies()` e `PoliciesGuard` (CASL) | T5.06b | 0010, 0016, 0017, 0042 | ✅ |
-| [T5.06d](./tasks/T5.06d-versioned-permission-cache.md) | Cache de permissões versionado por organização e limite de consultas de vínculo por usuário | T5.06b | 0016, 0042, 0046 | 👀 |
+| [T5.06d](./tasks/T5.06d-versioned-permission-cache.md) | Cache de permissões versionado por organização e limite de consultas de vínculo por usuário | T5.06b | 0016, 0042, 0046 | ✅ |
 
 ## F6 — Módulo `iam` (módulo de referência)
 
