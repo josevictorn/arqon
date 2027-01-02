@@ -30,9 +30,9 @@ saas-boilerplate/
 │   │   │
 │   │   ├── contracts/                           # Contratos públicos ENTRE módulos (Evita dependência circular)
 │   │   │   ├── facades/
-│   │   │   │   ├── iam.facade.contract.ts
-│   │   │   │   ├── tenancy.facade.contract.ts
-│   │   │   │   └── billing.facade.contract.ts
+│   │   │   │   ├── iam.facade.ts
+│   │   │   │   ├── tenancy.facade.ts
+│   │   │   │   └── billing.facade.ts
 │   │   │   └── events/                          # Schemas & Tipagens de Integration Events (v1, v2) — único lugar com Zod de eventos (ADR-0024)
 │   │   │       ├── integration-event-envelope.schema.ts  # Schema Zod do envelope (equivalente ao tipo em core/events)
 │   │   │       ├── define-integration-event-contract.ts  # Helper defineIntegrationEventContract (ADR-0039)

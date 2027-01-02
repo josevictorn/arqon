@@ -21,6 +21,8 @@
 - Outro módulo só via `src/shared/contracts` (Facade síncrona ou Integration Event). Import de `src/modules/<outro>/` reprova no `arch:check` (`no-cross-module`).
 - **Dois módulos Nest (ADR-0041):** `<ctx>.module.ts` tem tudo menos HTTP e é importado pelo `WorkerAppModule`; `<ctx>-http.module.ts` declara os controllers, importa o primeiro e é importado só pelo `AppModule`. Nunca declare controller no `<ctx>.module.ts`: a rota apareceria no worker, sem as proteções da API.
 - `<ctx>.module.ts` exporta a implementação do Facade contract e os use cases usados pelos controllers do próprio contexto. Para outros módulos, só a Facade é pública.
+- **Facade entre módulos (ADR-0049, a partir da T6.09):** quem consome injeta o contrato de `src/shared/contracts/facades/<ctx>.facade.ts`, sem importar módulo nem usar `forwardRef`. Só o `<ctx>.module.ts` que exporta Facade leva `@Global()`. A implementação lê só os repositórios do próprio módulo, sem Commands nem outras Facades.
+- **Job periódico (ADR-0050, a partir da T6.07d):** classe em `infra/jobs/` que estende `PeriodicJob` e só chama um Command, declarada no `<ctx>-jobs.module.ts` (worker, ou API com `RUN_WORKERS_IN_API=true`). Todo Command de job tem um teste com duas execuções simultâneas.
 - Módulo depende do Gateway em `src/integrations/<x>/contracts`, nunca de `providers/`.
 
 ## Referência

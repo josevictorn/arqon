@@ -1,6 +1,6 @@
 # ADR-0041: Separar o módulo HTTP do módulo do contexto
 
-- **Status:** Aceito
+- **Status:** Aceito — complementado por [ADR-0049](./0049-injecao-de-facades-entre-modulos.md) (responde ao ponto "Em aberto") e [ADR-0050](./0050-jobs-periodicos-no-worker.md) (módulo de jobs)
 - **Data:** 2026-12-30
 - **Aceito em:** 2026-12-30
 - **Decisores:** José Victor

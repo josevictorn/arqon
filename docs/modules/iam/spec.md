@@ -4,8 +4,8 @@
 
 - **Status:** ✅ Especificado
 - **PRD:** [`./prd.md`](./prd.md)
-- **Fase do roadmap:** F6 (**módulo de referência**: as skills e geradores são extraídos dele na T6.08)
-- **ADRs relevantes:** [0009](../../decisions/0009-domain-events-e-unit-of-work.md), [0013](../../decisions/0013-estrategia-de-logging-canonical-logs-e-custo.md), [0014](../../decisions/0014-identificadores-uuidv7.md), [0015](../../decisions/0015-jwt-assimetrico-eddsa-ed25519.md), [0039](../../decisions/0039-entrega-de-integration-events-por-fila-no-postgres.md)
+- **Fase do roadmap:** F6 (**módulo de referência**: as skills e geradores são extraídos dele nas T6.10a e T6.10b)
+- **ADRs relevantes:** [0009](../../decisions/0009-domain-events-e-unit-of-work.md), [0013](../../decisions/0013-estrategia-de-logging-canonical-logs-e-custo.md), [0014](../../decisions/0014-identificadores-uuidv7.md), [0015](../../decisions/0015-jwt-assimetrico-eddsa-ed25519.md), [0039](../../decisions/0039-entrega-de-integration-events-por-fila-no-postgres.md), [0047](../../decisions/0047-operacoes-atomicas-para-estado-efemero-no-redis.md), [0048](../../decisions/0048-ciclo-de-vida-da-sessao-e-do-refresh-token.md), [0049](../../decisions/0049-injecao-de-facades-entre-modulos.md), [0050](../../decisions/0050-jobs-periodicos-no-worker.md)
 
 ---
 
@@ -18,7 +18,7 @@
 | Tipo | Nome | Identidade | Responsabilidade e Propriedades |
 |---|---|---|---|
 | **Aggregate Root** | `User` | `UniqueEntityID` (UUIDv7) | Conta de identidade da pessoa na plataforma.<br/>**Props:** `name: UserName`, `email: Email`, `passwordHash: string \| null`, `avatarKey: string \| null`, `locale: SupportedLocale` (`'en' \| 'pt-BR'`), `emailVerifiedAt: Date \| null`, `mfaTotpSecretEncrypted: string \| null`, `mfaTotpEnabledAt: Date \| null`, `deletionRequestedAt: Date \| null`, `deletionScheduledFor: Date \| null`, `anonymizedAt: Date \| null`, `createdAt: Date`, `updatedAt: Date` |
-| **Aggregate Root** | `Session` | `UniqueEntityID` (UUIDv7) | Sessão autenticada de um dispositivo, dona de uma família de refresh tokens.<br/>**Props:** `userId: UniqueEntityID`, `currentRefreshTokenHash: string`, `previousRefreshTokenHashes: string[]`, `mfaVerified: boolean`, `ipAddress: string`, `userAgent: string`, `lastActiveAt: Date`, `expiresAt: Date`, `revokedAt: Date \| null`, `revokeReason: SessionRevokeReason \| null`, `createdAt: Date` |
+| **Aggregate Root** | `Session` | `UniqueEntityID` (UUIDv7) | Sessão autenticada de um dispositivo, dona de uma família de refresh tokens. `expiresAt` é renovado a cada refresh (7 dias desde o último, sem teto), e os hashes já emitidos ficam em `session_refresh_tokens`, fora do agregado ([ADR-0048](../../decisions/0048-ciclo-de-vida-da-sessao-e-do-refresh-token.md)).<br/>**Props:** `userId: UniqueEntityID`, `currentRefreshTokenHash: string`, `mfaVerified: boolean`, `ipAddress: string`, `userAgent: string`, `lastActiveAt: Date`, `expiresAt: Date`, `revokedAt: Date \| null`, `revokeReason: SessionRevokeReason \| null`, `createdAt: Date` |
 | **Value Object** | `Email` | Valor (`value: string`) | Normaliza (`trim().toLowerCase()`), valida formato RFC 5322 simplificado e tamanho ≤ 254 chars. Suporta também o formato reservado de anonimização (`deleted+<uuid>@deleted.invalid`). |
 | **Value Object** | `UserName` | Valor (`value: string`) | Faz `trim()`, valida tamanho entre 2 e 120 caracteres. |
 | **Value Object** | `Password` | Valor (`plainText: string`) | Valida a política NIST SP 800-63B pragmática sobre a senha em texto puro antes do hash (8 a 128 caracteres, ≥ 1 letra Unicode `\p{L}`, ≥ 1 dígito `\p{N}`, preservando espaços). Nunca é persistido; gera hash via `PasswordHasherGateway`. |
@@ -61,7 +61,7 @@ Toda violação retorna `Left<DomainError>` com `code` e `i18nKey` traduzidos em
 | **INV-03** | Login exige credenciais válidas e conta não anonimizada (com *dummy verify* se e-mail não existir) | `IAM.INVALID_CREDENTIALS` | `errors.iam.invalid_credentials` | `401 Unauthorized` |
 | **INV-04** | Login exige `emailVerifiedAt !== null` (avaliado somente após a senha estar correta) | `IAM.EMAIL_NOT_VERIFIED` | `errors.iam.email_not_verified` | `403 Forbidden` |
 | **INV-05** | Token de verificação de e-mail deve existir, não estar expirado (24h) e pertencer a conta `UNVERIFIED` | `IAM.INVALID_OR_EXPIRED_VERIFICATION_TOKEN` | `errors.iam.invalid_or_expired_verification_token` | `400 Bad Request` |
-| **INV-06** | Apresentar um `refreshToken` que já pertence a `previousRefreshTokenHashes` revoga toda a `Session` imediatamente | `IAM.REFRESH_TOKEN_REUSED` | `errors.iam.refresh_token_reused` | `401 Unauthorized` |
+| **INV-06** | Apresentar um `refreshToken` cujo hash está em `session_refresh_tokens`, mas não é o atual da `Session`, revoga toda a `Session` imediatamente | `IAM.REFRESH_TOKEN_REUSED` | `errors.iam.refresh_token_reused` | `401 Unauthorized` |
 | **INV-07** | Sessão utilizada no refresh ou guard deve existir, ter `revokedAt === null` e `expiresAt > now()` | `IAM.SESSION_EXPIRED_OR_REVOKED` | `errors.iam.session_expired_or_revoked` | `401 Unauthorized` |
 | **INV-08** | Token de reset de senha deve existir e não estar expirado (30 min) | `IAM.INVALID_OR_EXPIRED_RESET_TOKEN` | `errors.iam.invalid_or_expired_reset_token` | `400 Bad Request` |
 | **INV-09** | Na troca de senha autenticada, `currentPassword` deve conferir e `newPassword !== currentPassword` | `IAM.INVALID_CURRENT_PASSWORD`<br/>`IAM.PASSWORD_MUST_BE_DIFFERENT` | `errors.iam.invalid_current_password`<br/>`errors.iam.password_must_be_different` | `401 Unauthorized`<br/>`422 Unprocessable Entity` |
@@ -86,7 +86,7 @@ Toda violação retorna `Left<DomainError>` com `code` e `i18nKey` traduzidos em
 | `AuthenticateWithPasswordCommand` | `{ email, password, ipAddress, userAgent }` | INV-03 (*dummy verify* se não existir), INV-04; se `mfaTotpEnabledAt !== null` → retorna `{ status: 'MFA_REQUIRED', mfaChallengeToken }`; se `deletionRequestedAt !== null` → retorna `{ status: 'ACCOUNT_PENDING_DELETION', deletionScheduledFor, reactivationToken }`; senão cria `Session` (`mfaVerified: false`) e retorna `{ status: 'AUTHENTICATED', accessToken, refreshToken, expiresIn }` | `iam.session.authenticated.v1` *(quando autenticado)* |
 | `SendMfaEmailOtpCommand` | `{ mfaChallengeToken }` (ou `{ userId }` autenticado) | INV-11; cooldown de 60s; gera OTP numérico de 6 dígitos (hash SHA-256 no Redis, TTL 5 min) | `iam.mfa.email_otp_requested.v1` |
 | `VerifyMfaChallengeCommand` | `{ mfaChallengeToken, method: 'totp' \| 'email_otp', code, ipAddress, userAgent }` | INV-10, INV-11 (máx 5 tentativas, anti-replay TOTP 90s); se conta em `PENDING_DELETION` → retorna `{ status: 'ACCOUNT_PENDING_DELETION', deletionScheduledFor, reactivationToken }`; senão cria `Session` (`mfaVerified: true`) e retorna `{ status: 'AUTHENTICATED', accessToken, refreshToken, expiresIn }` | `iam.session.authenticated.v1` *(quando autenticado)* |
-| `RefreshSessionTokenCommand` | `{ refreshToken, ipAddress, userAgent }` | INV-06 (se o hash estiver em `previousRefreshTokenHashes`, revoga a `Session` e emite `iam.session.revoked.v1`), INV-07; rotaciona o hash na `Session` e emite novo par `{ accessToken, refreshToken, expiresIn }` | `iam.session.revoked.v1` *(apenas em caso de reuso detectado)* |
+| `RefreshSessionTokenCommand` | `{ refreshToken, ipAddress, userAgent }` | INV-06 (se o hash for de um token já rotacionado, revoga a `Session` e emite `iam.session.revoked.v1`), INV-07; rotaciona o hash na `Session`, renova `expiresAt`, apaga na mesma transação os hashes da sessão com mais de 7 dias e emite novo par `{ accessToken, refreshToken, expiresIn }` | `iam.session.revoked.v1` *(apenas em caso de reuso detectado)* |
 | `RevokeSessionCommand` | `{ userId, targetSessionId }` | Garante que `session.userId === userId`; marca `revokedAt = now()` | `iam.session.revoked.v1` |
 | `RevokeOtherSessionsCommand` | `{ userId, currentSessionId }` | Revoga todas as sessões ativas do `userId` exceto `currentSessionId` | `iam.session.revoked.v1` |
 | `SetupMfaTotpCommand` | `{ userId }` | INV-12; gera segredo TOTP Base32 de 20 bytes, guarda temporariamente criptografado no Redis (TTL 10 min) e retorna `{ secret, otpauthUri }` | — |
@@ -99,14 +99,15 @@ Toda violação retorna `Left<DomainError>` com `code` e `i18nKey` traduzidos em
 | `UpdateUserProfileCommand` | `{ userId, name?, locale?, avatarKey? }` | INV-13 (valida posse e existência da `avatarKey` no S3/MinIO; apaga avatar anterior se substituído); atualiza `User` | `iam.user.updated.v1` |
 | `RequestAccountDeletionCommand` | `{ userId, currentPassword, mfaMethod?, mfaCode? }` | INV-09, INV-10 (se MFA ativo), INV-14 (consulta `TenancyFacade.getOrganizationsWhereUserIsSoleOwner(userId)`); define `deletionRequestedAt = now()` e `deletionScheduledFor = now() + 15d`; revoga **todas** as sessões | `iam.user.deletion_requested.v1` |
 | `CancelAccountDeletionCommand` | `{ reactivationToken, ipAddress, userAgent }` | INV-15; consome `reactivationToken`; limpa `deletionRequestedAt` e `deletionScheduledFor`; cria `Session` já autenticada e retorna `{ status: 'AUTHENTICATED', accessToken, refreshToken, expiresIn }` | `iam.user.deletion_canceled.v1`<br/>`iam.session.authenticated.v1` |
-| `AnonymizeExpiredAccountsCommand` | `{ now?: Date, batchSize?: number }` *(Worker/Cron)* | Busca contas com `deletionScheduledFor <= now && anonymizedAt === null`; apaga avatar no S3/MinIO; faz scrubbing irreversível de PII (`Deleted User`, `deleted+<id>@deleted.invalid`, limpa hashes/segredos, `anonymizedAt = now()`); remove sessões | `iam.user.anonymized.v1` *(1 por usuário anonimizado)* |
+| `AnonymizeExpiredAccountsCommand` | `{ now?: Date, batchSize?: number }` *(job periódico no worker, [ADR-0050](../../decisions/0050-jobs-periodicos-no-worker.md))* | Busca contas com `deletionScheduledFor <= now && anonymizedAt === null`; apaga avatar no S3/MinIO; faz scrubbing irreversível de PII (`Deleted User`, `deleted+<id>@deleted.invalid`, limpa hashes/segredos, `anonymizedAt = now()`); remove sessões | `iam.user.anonymized.v1` *(1 por usuário anonimizado)* |
+| `DeleteStaleSessionsCommand` | `{ now?: Date, batchSize?: number }` *(job periódico no worker, [ADR-0050](../../decisions/0050-jobs-periodicos-no-worker.md))* | Apaga em lotes, com `FOR UPDATE SKIP LOCKED`, as sessões com `expiresAt < now` ou `revokedAt < now - 24h`; os hashes saem por cascata ([ADR-0048](../../decisions/0048-ciclo-de-vida-da-sessao-e-do-refresh-token.md)) | — |
 
 ### 3.2. Queries (Read — MongoDB / PostgreSQL)
 
 | Query | Fonte de Leitura | Input | Output |
 |---|---|---|---|
 | `GetUserProfileQuery` | MongoDB (`user_profile_views`) | `{ userId }` | `{ id, name, email, avatarUrl, locale, emailVerified, mfaEnabled, createdAt, updatedAt }` |
-| `ListMyActiveSessionsQuery` | PostgreSQL (`sessions`) *(leitura direta de estado de segurança do próprio usuário)* | `{ userId, currentSessionId }` | `Array<{ id, ipAddress, userAgent, mfaVerified, lastActiveAt, createdAt, expiresAt, isCurrent }>` |
+| `ListMyActiveSessionsQuery` | PostgreSQL (`sessions`) *(exceção nominal à regra das queries, [ADR-0048](../../decisions/0048-ciclo-de-vida-da-sessao-e-do-refresh-token.md))* | `{ userId, currentSessionId }` | `Array<{ id, ipAddress, userAgent, mfaVerified, lastActiveAt, createdAt, expiresAt, isCurrent }>` |
 
 ### 3.3. Read Models / Projectors (`src/modules/iam/infra/persistence/mongodb/projectors/` — [ADR-0038](../../decisions/0038-posicao-de-projectors-e-subscribers-e-assinatura-de-topicos.md))
 
@@ -139,7 +140,7 @@ export abstract class IamFacadeContract {
 
 ### 4.2. Facade Consumida pelo `iam` (`TenancyFacadeContract`)
 
-Para validar a **INV-14** sem acoplamento entre módulos, o `RequestAccountDeletionCommand` injeta `TenancyFacadeContract`:
+Para validar a **INV-14** sem acoplamento entre módulos, o `RequestAccountDeletionCommand` injeta `TenancyFacadeContract` ([ADR-0049](../../decisions/0049-injecao-de-facades-entre-modulos.md); até a T8.08, um módulo provisório devolve `[]`):
 - `getOrganizationsWhereUserIsSoleOwner(userId: string): Promise<Array<{ id: string; name: string; slug: string }>>`
 
 ### 4.3. Integration Events Publicados pelo `iam`
@@ -165,7 +166,7 @@ Para validar a **INV-14** sem acoplamento entre módulos, o `RequestAccountDelet
 
 ## 5. Modelagem de Dados e Armazenamento
 
-### 5.1. PostgreSQL — Prisma Schema (`users` e `sessions`)
+### 5.1. PostgreSQL — Prisma Schema (`users`, `sessions` e `session_refresh_tokens`)
 
 ```prisma
 model User {
@@ -183,10 +184,11 @@ model User {
   anonymizedAt           DateTime? @map("anonymized_at") @db.Timestamptz(3)
   createdAt              DateTime  @map("created_at") @db.Timestamptz(3)
   updatedAt              DateTime  @map("updated_at") @db.Timestamptz(3)
+  version                Int // locking otimista (ADR-0030)
 
   sessions Session[]
 
-  @@index([deletionScheduledFor], name: "idx_users_deletion_scheduled_for")
+  @@index([deletionScheduledFor], map: "idx_users_deletion_scheduled_for")
   @@map("users")
 }
 
@@ -194,7 +196,6 @@ model Session {
   id                         String    @id @db.Uuid
   userId                     String    @map("user_id") @db.Uuid
   currentRefreshTokenHash    String    @unique @map("current_refresh_token_hash") @db.VarChar(64)
-  previousRefreshTokenHashes String[]  @default([]) @map("previous_refresh_token_hashes")
   mfaVerified                Boolean   @default(false) @map("mfa_verified")
   ipAddress                  String    @map("ip_address") @db.VarChar(45)
   userAgent                  String    @map("user_agent") @db.VarChar(512)
@@ -203,15 +204,31 @@ model Session {
   revokedAt                  DateTime? @map("revoked_at") @db.Timestamptz(3)
   revokeReason               String?   @map("revoke_reason") @db.VarChar(50)
   createdAt                  DateTime  @map("created_at") @db.Timestamptz(3)
+  version                    Int // locking otimista (ADR-0030)
 
-  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  user          User                  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  refreshTokens SessionRefreshToken[]
 
-  @@index([userId, revokedAt, expiresAt], name: "idx_sessions_user_active")
+  @@index([userId, revokedAt, expiresAt], map: "idx_sessions_user_active")
   @@map("sessions")
+}
+
+// Todo hash já emitido pela sessão, inclusive o atual (ADR-0048)
+model SessionRefreshToken {
+  tokenHash String   @id @map("token_hash") @db.VarChar(64)
+  sessionId String   @map("session_id") @db.Uuid
+  createdAt DateTime @map("created_at") @db.Timestamptz(3)
+
+  session Session @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+
+  @@index([sessionId, createdAt], map: "idx_session_refresh_tokens_session_created")
+  @@map("session_refresh_tokens")
 }
 ```
 
 ### 5.2. Chaves Efêmeras no Redis (`iam`)
+
+Tokens são consumidos com `take`, tentativas contadas com `increment` antes da verificação, e cooldown e anti-replay usam `setIfAbsent` ([ADR-0047](../../decisions/0047-operacoes-atomicas-para-estado-efemero-no-redis.md)).
 
 | Chave Redis | Valor | TTL | Propósito |
 |---|---|---|---|
@@ -221,7 +238,10 @@ model Session {
 | `iam:pwd-reset:token:{sha256(token)}` | `userId` | `30m` | Resolução do token de reset de senha |
 | `iam:pwd-reset:user:{userId}` | `sha256(token)` | `30m` | Invalidar token anterior ao pedir novo reset |
 | `iam:mfa:setup:{userId}` | `secretEncrypted` | `10m` | Segredo TOTP pendente até o usuário confirmar o 1º código |
-| `iam:mfa:challenge:{challengeId}` | `{ userId, attempts, otpHash?, otpCooldownUntil? }` | `5m` | Estado do desafio MFA pós-senha (máx. 5 falhas) |
+| `iam:mfa:challenge:{challengeId}` | `{ userId }` | `5m` | Dados do desafio MFA pós-senha |
+| `iam:mfa:challenge:{challengeId}:attempts` | contador | `5m` | Tentativas do desafio (máx. 5), somadas antes de verificar o código |
+| `iam:mfa:challenge:{challengeId}:otp` | `sha256(código)` | `5m` | Código enviado por e-mail |
+| `iam:mfa:challenge:{challengeId}:otp-cooldown` | `'1'` | `60s` | Cooldown de envio do código por e-mail |
 | `iam:mfa:totp-used:{userId}:{timeStep}` | `'1'` | `90s` | Anti-replay de código TOTP na mesma janela RFC 6238 |
 | `iam:reactivation:{sha256(token)}` | `{ userId, mfaVerified }` | `5m` | Token de confirmação para cancelar exclusão de conta |
 | `iam:session:revoked:{sessionId}` | `'1'` | `15m` | Denylist rápida (TTL igual ao do `accessToken`) para invalidar JWT imediatamente após logout/revogação |
@@ -270,3 +290,17 @@ export interface UserProfileViewDocument {
 | `POST` | `/me/mfa/totp/enable` | `EnableMfaTotpCommand` | `JwtAuthGuard` | 5 / min / user | `204 No Content` |
 | `POST` | `/me/mfa/disable` | `DisableMfaCommand` | `JwtAuthGuard` | 5 / min / user | `204 No Content` |
 | `POST` | `/me/delete` | `RequestAccountDeletionCommand` | `JwtAuthGuard` | 3 / min / user | `202 Accepted` |
+
+---
+
+## 7. Perguntas abertas
+
+Encontradas ao detalhar a F6. Cada uma é respondida no ADR ou no plano da task, que também atualiza esta spec.
+
+| Ponto | Onde se decide |
+|---|---|
+| §2: faltam os códigos de erro de `Email`, `UserName` e `SupportedLocale` | [T6.01a](../../roadmap/tasks/T6.01a-user-value-objects.md) |
+| §5.2: falta a chave do limite de falhas de login por `(ip, email)` (PRD §5) | [T6.03b](../../roadmap/tasks/T6.03b-authenticate-with-password.md) |
+| §5.2 e §6: falta a rota e a chave para um usuário já logado pedir o código de MFA por e-mail | [T6.04d](../../roadmap/tasks/T6.04d-mfa-email-otp.md) |
+| §3.1: apagar o avatar anterior dentro do Command perde o arquivo ou a foto se algo falhar | [T6.06c](../../roadmap/tasks/T6.06c-avatar-cleanup.md) |
+| INV-14: o PRD pede a lista de organizações no erro, mas o Problem Details não expõe `args` | [T6.07b](../../roadmap/tasks/T6.07b-request-account-deletion.md) |

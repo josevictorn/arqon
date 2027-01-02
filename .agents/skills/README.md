@@ -10,7 +10,7 @@ Procedimentos passo a passo que os agentes carregam sob demanda (só o `name` e 
 | [`detail-task`](./detail-task/SKILL.md) | Transformar uma linha do ROADMAP numa task completa |
 | [`write-adr`](./write-adr/SKILL.md) | Registrar, aceitar ou substituir uma decisão |
 
-## Planejadas (extraídas do módulo `iam` na T6.08)
+## Planejadas (as quatro primeiras são extraídas do módulo `iam` nas T6.10a e T6.10b)
 
 Elas são o que torna o boilerplate "otimizado para IA" no futuro: cada uma aponta para código de referência real e tem um checklist verificável.
 

@@ -24,7 +24,7 @@ Este é o **lugar único** para entender *por que* o boilerplate é como é. Lei
 | [0012](./0012-inicializacao-de-novos-projetos.md) | Inicialização de novos projetos (`create-arqon-app` + `pnpm init:project`) | ✅ Aceito | — | 2026-11-01 |
 | [0013](./0013-estrategia-de-logging-canonical-logs-e-custo.md) | Estratégia de logging: Canonical Log Lines (Wide Events), taxonomia e controle de custo | ✅ Aceito (complementado por 0032, 0034 e 0039) | — | 2026-11-01 |
 | [0014](./0014-identificadores-uuidv7.md) | Padronizar identificadores com UUIDv7 gerados no domínio (`UniqueEntityID`) | ✅ Aceito | — | 2026-11-01 |
-| [0015](./0015-jwt-assimetrico-eddsa-ed25519.md) | Assinatura de JWT assimétrica com EdDSA (Ed25519) via `jose` e Refresh Token Rotation | ✅ Aceito | — | 2026-11-01 |
+| [0015](./0015-jwt-assimetrico-eddsa-ed25519.md) | Assinatura de JWT assimétrica com EdDSA (Ed25519) via `jose` e Refresh Token Rotation | ✅ Aceito (complementado por 0048) | — | 2026-11-01 |
 | [0016](./0016-resolucao-tenant-ativo-por-requisicao.md) | Resolução do Tenant ativo por requisição (`:orgId` / `X-Organization-Id` validado no Redis) | ✅ Aceito (complementado por 0042 e 0046) | — | 2026-11-01 |
 | [0017](./0017-isolamento-multi-tenant-rls.md) | Isolamento Multi-Tenant com Defesa em Profundidade (Aplicação + CASL + PostgreSQL RLS) | ✅ Aceito | — | 2026-11-01 |
 | [0018](./0018-taxonomia-eventos-billing-e-catalogo-planos.md) | Taxonomia de eventos do `billing` (`invoice.paid` + `subscription.updated`) e catálogo `FREE` + `FLAT_RATE` extensível | ✅ Aceito | — | 2026-11-01 |
@@ -50,12 +50,16 @@ Este é o **lugar único** para entender *por que* o boilerplate é como é. Lei
 | [0038](./0038-posicao-de-projectors-e-subscribers-e-assinatura-de-topicos.md) | Projector em `infra/persistence/mongodb/projectors/`, subscriber em `application/subscribers/`, assinatura por `@IntegrationEventConsumer` + `@OnIntegrationEvent` (sem `presentation/consumers/`) | ✅ Aceito (complementado por 0039 e 0041) | — | 2026-12-22 |
 | [0039](./0039-entrega-de-integration-events-por-fila-no-postgres.md) | Entregar Integration Events por fila no PostgreSQL (`event_deliveries`, fan-out no `UnitOfWork`, worker com `LISTEN/NOTIFY` + `SKIP LOCKED`), sem Kafka; projectors relendo estado (`StateProjector` / `AppendProjector`) | ✅ Aceito (complementado por 0040) | — | 2026-12-29 |
 | [0040](./0040-projector-com-varios-documentos-por-evento.md) | Projector que afeta vários documentos por evento usa a chave do grupo (`organizationId`, `recipientUserId`) como `orderingKey` e relê os documentos; handlers de manutenção no `AppendProjector` | ✅ Aceito | — | 2026-12-30 |
-| [0041](./0041-modulo-http-separado-do-modulo-do-contexto.md) | Separar o módulo HTTP: controllers em `<ctx>-http.module.ts` (só a API carrega) e todo o resto em `<ctx>.module.ts` (API e worker) | ✅ Aceito | — | 2026-12-30 |
-| [0042](./0042-guards-de-autenticacao-e-portas-de-autorizacao.md) | Guards globais negam por padrão (`@Public()` libera) e leem sessão revogada e permissões por portas em `shared/application/auth/` | ✅ Aceito (complementado por 0046) | — | 2026-12-30 |
+| [0041](./0041-modulo-http-separado-do-modulo-do-contexto.md) | Separar o módulo HTTP: controllers em `<ctx>-http.module.ts` (só a API carrega) e todo o resto em `<ctx>.module.ts` (API e worker) | ✅ Aceito (complementado por 0049 e 0050) | — | 2026-12-30 |
+| [0042](./0042-guards-de-autenticacao-e-portas-de-autorizacao.md) | Guards globais negam por padrão (`@Public()` libera) e leem sessão revogada e permissões por portas em `shared/application/auth/` | ✅ Aceito (complementado por 0046 e 0048) | — | 2026-12-30 |
 | [0043](./0043-contrato-do-payment-gateway.md) | Contrato do `PaymentGateway` neutro entre Stripe e Asaas: valor e intervalo, `idempotencyKey`, `Either` e evento de webhook normalizado | ✅ Aceito | — | 2026-12-30 |
 | [0044](./0044-envio-e-templates-de-email.md) | E-mail com `nodemailer`, templates tipados em TypeScript e textos no `nestjs-i18n` | ✅ Aceito | — | 2026-12-30 |
 | [0045](./0045-url-publica-de-arquivos-e-erros-do-storage.md) | Avatares por URL pública permanente (`S3_PUBLIC_URL`, leitura anônima só em `avatars/`); `4xx` do storage é falha de configuração (`500`) | ✅ Aceito | — | 2026-12-31 |
 | [0046](./0046-revogacao-sem-corrida-e-limite-de-consultas-de-vinculo.md) | Versionar o cache de permissões por organização e limitar, por usuário, as consultas de vínculo | ✅ Aceito | — | 2027-01-01 |
+| [0047](./0047-operacoes-atomicas-para-estado-efemero-no-redis.md) | Operações atômicas no `CacheGateway` (`setIfAbsent`, `take`, `increment`) para tokens de uso único, limites de tentativas e cooldowns | ✅ Aceito | — | 2027-01-01 |
+| [0048](./0048-ciclo-de-vida-da-sessao-e-do-refresh-token.md) | Refresh tokens rotacionados em tabela própria com poda de 7 dias, sessão deslizante, revogação no banco antes da denylist, limpeza periódica e listagem no PostgreSQL | ✅ Aceito | — | 2027-01-01 |
+| [0049](./0049-injecao-de-facades-entre-modulos.md) | Injetar Facades entre módulos com `@Global()` no `<ctx>.module.ts` | ✅ Aceito | — | 2027-01-01 |
+| [0050](./0050-jobs-periodicos-no-worker.md) | Jobs periódicos de módulo no worker: classe base `PeriodicJob` + `<ctx>-jobs.module.ts` | ✅ Aceito | — | 2027-01-01 |
 
 Legenda: ✅ Aceito · ⏳ Proposto · ❌ Rejeitado · ♻️ Substituído
 

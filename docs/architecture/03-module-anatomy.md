@@ -25,6 +25,7 @@ src/modules/billing/
 │   └── policies/                                # Definições CASL específicas do módulo (BillingAbility)
 │
 ├── infra/                                       # DETALHES TÉCNICOS DO MÓDULO
+│   ├── jobs/                                    # Jobs periódicos (estendem PeriodicJob e só chamam um Command), se houver
 │   └── persistence/
 │       ├── prisma/                              # WRITE SIDE (PostgreSQL)
 │       │   ├── repositories/                    # PrismaSubscriptionsRepository
@@ -40,6 +41,7 @@ src/modules/billing/
 │   │   ├── dtos/                                # Zod Schemas + createZodDto (nestjs-zod)
 │   │   └── presenters/                          # SubscriptionPresenter (toHTTP)
 │
+├── billing-jobs.module.ts                       # Só os jobs periódicos, se houver (worker, ou API com RUN_WORKERS_IN_API=true)
 ├── billing.module.ts                            # Tudo menos HTTP: use cases, repositórios, consumidores e Facade (API e worker)
 └── billing-http.module.ts                       # Só os controllers; importa o billing.module.ts (só a API)
 ```
@@ -80,6 +82,7 @@ A API e o worker precisam dos consumidores do módulo, mas só a API pode ter as
 
 ```typescript
 // billing.module.ts: importado pelo WorkerAppModule e pelo BillingHttpModule
+@Global() // só porque exporta uma Facade (ADR-0049)
 @Module({
   providers: [/* use cases, repositórios, projectors, subscribers, Facade */],
   exports: [BillingFacadeContract, CreateSubscriptionCommand /* ... */],
@@ -96,6 +99,8 @@ export class BillingHttpModule {}
 
 - Os use cases são exportados só para o módulo HTTP do próprio contexto. Para outros módulos, a parte pública é a Facade, e o `no-cross-module` barra o resto.
 - Módulo sem rotas não tem `<ctx>-http.module.ts`: o `AppModule` importa o `<ctx>.module.ts`.
+- **Facade de outro módulo ([ADR-0049](../decisions/0049-injecao-de-facades-entre-modulos.md)):** injete o contrato de `src/shared/contracts/facades/`. O `@Global()` no `<ctx>.module.ts` que exporta a Facade dispensa importar o módulo; o `<ctx>-http.module.ts` nunca é global.
+- **Jobs periódicos ([ADR-0050](../decisions/0050-jobs-periodicos-no-worker.md)):** ficam num terceiro módulo, `<ctx>-jobs.module.ts`, importado pelo `WorkerAppModule` e, só com `RUN_WORKERS_IN_API=true`, pelo `AppModule`. Não há eleição de líder: o Command precisa aceitar execuções simultâneas.
 
 Um módulo completo com essa anatomia, do controller ao projector, está em [test/support/example-module/](../../test/support/example-module/). Ele só existe para o e2e do pipeline (T4.14).
 

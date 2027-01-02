@@ -145,18 +145,40 @@ flowchart LR
 
 **Saída da fase:** iam completo com testes nos 3 níveis; **skills e geradores extraídos e validados**. PRD: [iam/prd.md](../modules/iam/prd.md) · Spec: [iam/spec.md](../modules/iam/spec.md).
 
+> **Detalhada em 2027-01-01.** As 10 tasks viraram 28 para caber em PRs de até ~400 linhas. O detalhamento revelou quatro decisões, aceitas em 2027-01-02: [0047](../decisions/0047-operacoes-atomicas-para-estado-efemero-no-redis.md) (operações atômicas no Redis), [0048](../decisions/0048-ciclo-de-vida-da-sessao-e-do-refresh-token.md) (sessões e refresh tokens), [0049](../decisions/0049-injecao-de-facades-entre-modulos.md) (Facades entre módulos) e [0050](../decisions/0050-jobs-periodicos-no-worker.md) (jobs periódicos).
+>
+> **Ordem:** os IDs não seguem a ordem de execução. A T6.03d vem antes da T6.03c, e a T6.08 antes de T6.04c, T6.06b e T6.07c. O desafio de login (T6.04b) vem antes de ativar o MFA (T6.04c), e o login de conta em exclusão (T6.07a) antes do pedido de exclusão (T6.07b): nenhum merge deixa uma conta com MFA ou em exclusão entrar só com a senha. **Paralelismo:** T6.01a e T6.04a podem começar já; depois da T6.02a, T6.02b, T6.03a, T6.06a e T6.09. **E-mails:** nenhum é enviado antes da T9.03; até lá, tokens e códigos são lidos no Outbox.
+
 | ID | Task | Depende de | ADRs | Status |
 |---|---|---|---|---|
-| T6.01 | Domínio: `User`, `Session`, `Email`, `UserName`, `Password`, `SupportedLocale`, máquina de estados e catálogo de erros + unit | F4, F5 | 0014 | ☐ |
-| T6.02 | `RegisterUser` + `VerifyEmail` + `ResendVerificationEmail` ponta a ponta (Prisma + Redis + controller + e2e) | T6.01 | 0009 | ☐ |
-| T6.03 | `AuthenticateWithPassword` + `RefreshSessionToken` (rotação e detecção de reuso) + gestão de sessões (`ListMyActiveSessions`, `RevokeSession`, `RevokeOtherSessions`) | T6.02 | 0015 | ☐ |
-| T6.04 | MFA 2FA: `SetupMfaTotp`, `EnableMfaTotp`, `DisableMfa`, `SendMfaEmailOtp`, `VerifyMfaChallenge` (TOTP RFC 6238 anti-replay + E-mail OTP) | T6.03 | 0015 | ☐ |
-| T6.05 | `RequestPasswordReset` + `ResetPassword` + `ChangePassword` (revogação seletiva de sessões) | T6.03 | — | ☐ |
-| T6.06 | Perfil e Avatar em 2 passos: `RequestAvatarUploadUrl` + `UpdateUserProfile` (`StorageGateway`) | T6.02 | — | ☐ |
-| T6.07 | Exclusão e Anonimização LGPD/GDPR (Grace period de 15 dias): `RequestAccountDeletion`, `CancelAccountDeletion`, `AnonymizeExpiredAccounts` | T6.03, T6.04 | — | ☐ |
-| T6.08 | `UserProfileProjector` + `GetUserProfileQuery` | T6.02 | 0039 | ☐ |
-| T6.09 | `IamFacade` + contrato em `shared/contracts` | T6.02 | — | ☐ |
-| T6.10 | **Extrair skills + geradores** (create-module, create-command, create-query-projector, add-integration-event) e validar gerando um módulo dummy | T6.01–T6.09 | 0002, 0039 | ☐ |
+| [T6.01a](./tasks/T6.01a-user-value-objects.md) | Value objects do usuário: `Email`, `UserName`, `Password` e `SupportedLocale` | F4, F5 | 0014, 0026 | 📝 |
+| [T6.01b](./tasks/T6.01b-user-aggregate.md) | Agregado `User` e máquina de estados da conta | T6.01a | 0009, 0014 | 📝 |
+| [T6.02a](./tasks/T6.02a-users-persistence-and-iam-module.md) | Tabela `users`, `PrismaUsersRepository` e `IamModule` | T6.01b | 0014, 0030, 0031, 0041 | 📝 |
+| [T6.02b](./tasks/T6.02b-atomic-ephemeral-state-and-one-time-tokens.md) | Operações atômicas no `CacheGateway` e tokens de uso único | T6.02a | [0047](../decisions/0047-operacoes-atomicas-para-estado-efemero-no-redis.md) | 📝 |
+| [T6.02c](./tasks/T6.02c-register-user.md) | `RegisterUser` ponta a ponta | T6.02b | 0019, 0023, 0030, 0039, 0041, [0047](../decisions/0047-operacoes-atomicas-para-estado-efemero-no-redis.md) | 📝 |
+| [T6.02d](./tasks/T6.02d-verify-and-resend-email.md) | `VerifyEmail` e `ResendVerificationEmail` | T6.02c | 0030, 0039, [0047](../decisions/0047-operacoes-atomicas-para-estado-efemero-no-redis.md) | 📝 |
+| [T6.03a](./tasks/T6.03a-session-aggregate-and-persistence.md) | Agregado `Session`, tabelas e repositório | T6.02a | 0014, 0030, [0048](../decisions/0048-ciclo-de-vida-da-sessao-e-do-refresh-token.md) | 📝 |
+| [T6.03b](./tasks/T6.03b-authenticate-with-password.md) | Login com senha e emissão de tokens | T6.02d, T6.03a | 0015, 0030, 0042, [0047](../decisions/0047-operacoes-atomicas-para-estado-efemero-no-redis.md), [0048](../decisions/0048-ciclo-de-vida-da-sessao-e-do-refresh-token.md) | 📝 |
+| [T6.03c](./tasks/T6.03c-refresh-token-rotation.md) | Rotação do refresh token e detecção de reuso | T6.03b, T6.03d | 0015, 0030, [0048](../decisions/0048-ciclo-de-vida-da-sessao-e-do-refresh-token.md) | 📝 |
+| [T6.03d](./tasks/T6.03d-session-management.md) | Logout, lista de sessões e encerramento de dispositivos | T6.03b | 0030, 0042, [0048](../decisions/0048-ciclo-de-vida-da-sessao-e-do-refresh-token.md) | 📝 |
+| [T6.04a](./tasks/T6.04a-totp-gateway.md) | `TotpGateway`: códigos TOTP conforme a RFC 6238 | F5 | 0010, 0015 | 📝 |
+| [T6.04b](./tasks/T6.04b-mfa-login-challenge.md) | Login em duas etapas com TOTP | T6.03b, T6.04a | 0015, [0047](../decisions/0047-operacoes-atomicas-para-estado-efemero-no-redis.md) | 📝 |
+| [T6.04c](./tasks/T6.04c-enable-mfa-totp.md) | Configurar e ativar o MFA | T6.04b, T6.03d, T6.08 | 0030, 0039, [0047](../decisions/0047-operacoes-atomicas-para-estado-efemero-no-redis.md), [0048](../decisions/0048-ciclo-de-vida-da-sessao-e-do-refresh-token.md) | 📝 |
+| [T6.04d](./tasks/T6.04d-mfa-email-otp.md) | Código de MFA por e-mail | T6.04b | 0039, [0047](../decisions/0047-operacoes-atomicas-para-estado-efemero-no-redis.md) | 📝 |
+| [T6.04e](./tasks/T6.04e-disable-mfa.md) | Desativar o MFA | T6.04c, T6.04d | 0030, 0039 | 📝 |
+| [T6.05a](./tasks/T6.05a-password-reset.md) | Recuperação de senha | T6.03d, T6.02b | 0030, 0039, [0047](../decisions/0047-operacoes-atomicas-para-estado-efemero-no-redis.md), [0048](../decisions/0048-ciclo-de-vida-da-sessao-e-do-refresh-token.md) | 📝 |
+| [T6.05b](./tasks/T6.05b-change-password.md) | Troca de senha autenticada | T6.05a | 0030, [0048](../decisions/0048-ciclo-de-vida-da-sessao-e-do-refresh-token.md) | 📝 |
+| [T6.06a](./tasks/T6.06a-avatar-upload-url.md) | URL de upload do avatar | T6.02a | 0045 | 📝 |
+| [T6.06b](./tasks/T6.06b-update-user-profile.md) | Atualizar o perfil | T6.06a, T6.08 | 0030, 0039, 0045 | 📝 |
+| [T6.06c](./tasks/T6.06c-avatar-cleanup.md) | Limpeza de avatares antigos e abandonados | T6.06b | 0038, 0039, 0045 | 📝 |
+| [T6.07a](./tasks/T6.07a-cancel-account-deletion.md) | Login de conta em exclusão e cancelamento | T6.03b, T6.04b | 0030, 0039, [0047](../decisions/0047-operacoes-atomicas-para-estado-efemero-no-redis.md) | 📝 |
+| [T6.07b](./tasks/T6.07b-request-account-deletion.md) | Pedido de exclusão de conta | T6.07a, T6.04d, T6.03d | 0030, 0039, [0048](../decisions/0048-ciclo-de-vida-da-sessao-e-do-refresh-token.md), [0049](../decisions/0049-injecao-de-facades-entre-modulos.md) | 📝 |
+| [T6.07c](./tasks/T6.07c-anonymize-expired-accounts.md) | Anonimização das contas vencidas | T6.07b, T6.06c, T6.08 | 0030, 0039, 0045 | 📝 |
+| [T6.07d](./tasks/T6.07d-periodic-job-and-anonymization-schedule.md) | Jobs periódicos: anonimização de contas e limpeza de sessões | T6.07c | 0041, [0048](../decisions/0048-ciclo-de-vida-da-sessao-e-do-refresh-token.md), [0050](../decisions/0050-jobs-periodicos-no-worker.md) | 📝 |
+| [T6.08](./tasks/T6.08-user-profile-projector-and-query.md) | `UserProfileProjector` e `GET /me` | T6.02d | 0038, 0039, 0041 | 📝 |
+| [T6.09](./tasks/T6.09-iam-facade.md) | `IamFacade` | T6.02a | 0045, [0049](../decisions/0049-injecao-de-facades-entre-modulos.md) | 📝 |
+| [T6.10a](./tasks/T6.10a-extract-write-side-skills.md) | Skills `create-module` e `create-command` | T6.01a a T6.09 | 0002, 0041 | 📝 |
+| [T6.10b](./tasks/T6.10b-extract-read-side-skills.md) | Skills `create-query-projector` e `add-integration-event` | T6.10a | 0002, 0038, 0039, 0040 | 📝 |
 
 ## F7 — Módulo `billing`
 
@@ -171,7 +193,7 @@ PRD: [billing/prd.md](../modules/billing/prd.md) · Spec: [billing/spec.md](../m
 | T7.05 | `ProcessPaymentWebhookCommand` (assinatura criptográfica + idempotência `payment_webhook_events` + emissão de `billing.invoice.paid.v1`, `billing.invoice.payment_failed.v1` e `billing.subscription.updated.v1`) | T7.02, T5.05 | 0018 | ☐ |
 | T7.06 | `BillingOverviewProjector` + `GetBillingOverviewQuery` | T7.02 | 0018, 0039 | ☐ |
 | T7.07 | `BillingFacade` (`checkFeatureQuota`, `hasFeatureFlag`, `getOrganizationRateLimitRpm` com cache Redis) | T7.02 | 0018 | ☐ |
-| T7.08 | Job de encerramento no Asaas: `cancelSubscription({ immediately: true })` em `currentPeriodEnd` quando `cancelAtPeriodEnd`, e prazo máximo de `PAST_DUE` | T7.04, T7.05 | 0043 | ☐ |
+| T7.08 | Job de encerramento no Asaas: `cancelSubscription({ immediately: true })` em `currentPeriodEnd` quando `cancelAtPeriodEnd`, e prazo máximo de `PAST_DUE` | T7.04, T7.05, T6.07d | 0043, 0050 | ☐ |
 
 ## F8 — Módulo `tenancy`
 
@@ -186,7 +208,7 @@ PRD: [tenancy/prd.md](../modules/tenancy/prd.md) · Spec: [tenancy/spec.md](../m
 | T8.05 | Convites: `InviteMember` (`BillingFacade`) + `ResendInvite` + `CancelInvite` (CASL Nível 2) + `AcceptInvite` (`UnitOfWork`) + `GetInvitePreviewByToken` | T8.02, T7.07 | — | ☐ |
 | T8.06 | CASL + RLS ponta a ponta: hidratação Redis, guard Nível 1 (`requireMfa`), `subject()` Nível 2, suíte de testes de tentativa de vazamento cross-tenant | T8.03, T5.06c, T5.06d | 0016, 0017, 0046 | ☐ |
 | T8.07 | `OrganizationMembersProjector` + `MemberProfilesProjector` + `OrganizationRolesProjector` + queries (`ListMyOrganizations`, `GetOrganizationDetails`, `FetchOrganizationMembers`, `FetchOrganizationRoles`) | T8.02 | 0039, 0040 | ☐ |
-| T8.08 | `TenancyFacade` (`getMemberAuthorizationContext`, `getOrganizationSummary`, `getOrganizationsWhereUserIsSoleOwner`, `getOrganizationOwnerUserIds`, `countActiveMembers`) | T8.02 | — | ☐ |
+| T8.08 | `TenancyFacade` (`getMemberAuthorizationContext`, `getOrganizationSummary`, `getOrganizationsWhereUserIsSoleOwner`, `getOrganizationOwnerUserIds`, `countActiveMembers`) + remover o módulo provisório da `TenancyFacade` criado na T6.07b | T8.02 | 0049 | ☐ |
 
 ## F9 — Módulo `notifications`
 

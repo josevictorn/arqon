@@ -1,6 +1,6 @@
 # ADR-0015: Assinatura de JWT assimétrica com EdDSA (Ed25519) via `jose` e Refresh Token Rotation
 
-- **Status:** Aceito
+- **Status:** Aceito — complementado por [ADR-0048](./0048-ciclo-de-vida-da-sessao-e-do-refresh-token.md) (ciclo de vida da sessão e do refresh token)
 - **Data:** 2026-11-01
 - **Decisores:** José Victor
 - **Tasks relacionadas:** T0.03, T1.06, T1.09, T5.01, T5.06, F6

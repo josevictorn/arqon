@@ -152,7 +152,7 @@ Uma pessoa se cadastra uma única vez na plataforma (`User`) e, com essa mesma i
      - Se **não**: cria a `Session` e emite `{ status: 'AUTHENTICATED', accessToken, refreshToken, expiresIn }`.
 - **Emissão de Tokens:**
   - `accessToken`: JWT assinado com `EdDSA (Ed25519)`, header contendo `kid`, payload contendo `{ sub: userId, sid: sessionId, mfa: boolean, iat, exp }`, TTL de **15 minutos** (configurável via env).
-  - `refreshToken`: token opaco vinculado à `Session`, TTL de **7 dias** (configurável via env).
+  - `refreshToken`: token opaco vinculado à `Session`, TTL de **7 dias desde o último refresh** (configurável via env), sem limite total ([ADR-0048](../../decisions/0048-ciclo-de-vida-da-sessao-e-do-refresh-token.md)).
 
 ### RF-04 — Autenticação de Múltiplos Fatores (`SetupMfaTotp`, `EnableMfaTotp`, `DisableMfa`, `SendMfaEmailOtp`, `VerifyMfaChallenge`)
 - **TOTP (RFC 6238):** algoritmo SHA-1, 6 dígitos, período de 30 segundos, tolerância de ±1 janela (±30s) para compensar desvio de relógio (*clock skew*).

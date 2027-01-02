@@ -191,11 +191,13 @@ A view é atualizada depois do commit: normalmente em milissegundos, porque o `N
 
 ## 5.5. Comunicação Síncrona entre Módulos no Write Side: `Facade Pattern`
 Usado durante a execução de um **Command** quando o **Módulo A** precisa validar uma regra síncrona no **Módulo B** imediatamente antes de persistir no PostgreSQL.
-- **Onde fica o contrato?** Em `src/shared/contracts/facades/<modulo>.facade.contract.ts`. Isso impede referências circulares entre módulos.
+- **Onde fica o contrato?** Em `src/shared/contracts/facades/<ctx>.facade.ts`. Isso impede referências circulares entre módulos.
 - **O que a Facade retorna?** Apenas **DTOs planos (primitivos)**, nunca Entidades de Domínio.
+- **Como injetar?** Pelo contrato, sem importar o módulo Nest do outro contexto: o `<ctx>.module.ts` que exporta a Facade é `@Global()` ([ADR-0049](../decisions/0049-injecao-de-facades-entre-modulos.md)).
+- **O que a implementação pode usar?** Só os repositórios do próprio módulo; nunca Commands nem outras Facades.
 
 ```typescript
-// src/shared/contracts/facades/billing.facade.contract.ts
+// src/shared/contracts/facades/billing.facade.ts
 export interface QuotaCheckResultDTO {
   allowed: boolean
   limit: number
