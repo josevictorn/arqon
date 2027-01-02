@@ -48,3 +48,36 @@ export class UnsupportedLocaleError extends DomainError {
     });
   }
 }
+
+/** The account state does not allow the transition (INV-19). */
+export class InvalidAccountStateError extends DomainError {
+  constructor() {
+    super({
+      code: "IAM.INVALID_ACCOUNT_STATE",
+      httpStatus: 409,
+      i18nKey: "errors.iam.invalid_account_state",
+    });
+  }
+}
+
+/** MFA is already active (INV-12). */
+export class MfaAlreadyEnabledError extends DomainError {
+  constructor() {
+    super({
+      code: "IAM.MFA_ALREADY_ENABLED",
+      httpStatus: 409,
+      i18nKey: "errors.iam.mfa_already_enabled",
+    });
+  }
+}
+
+/** MFA is not active (INV-12). */
+export class MfaNotEnabledError extends DomainError {
+  constructor() {
+    super({
+      code: "IAM.MFA_NOT_ENABLED",
+      httpStatus: 400,
+      i18nKey: "errors.iam.mfa_not_enabled",
+    });
+  }
+}
