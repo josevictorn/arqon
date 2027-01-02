@@ -1,4 +1,5 @@
 {
+  "email_already_in_use": "Este e-mail já está em uso.",
   "invalid_account_state": "O estado atual da conta não permite esta ação.",
   "invalid_email": "Informe um endereço de e-mail válido.",
   "invalid_user_name": "O nome deve ter entre 2 e 120 caracteres.",

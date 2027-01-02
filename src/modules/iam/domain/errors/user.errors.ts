@@ -49,6 +49,17 @@ export class UnsupportedLocaleError extends DomainError {
   }
 }
 
+/** Another account that is not anonymized uses the e-mail (INV-01). */
+export class EmailAlreadyInUseError extends DomainError {
+  constructor() {
+    super({
+      code: "IAM.EMAIL_ALREADY_IN_USE",
+      httpStatus: 409,
+      i18nKey: "errors.iam.email_already_in_use",
+    });
+  }
+}
+
 /** The account state does not allow the transition (INV-19). */
 export class InvalidAccountStateError extends DomainError {
   constructor() {

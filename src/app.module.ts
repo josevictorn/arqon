@@ -1,4 +1,5 @@
 import { type DynamicModule, Module } from "@nestjs/common";
+import { IamModule } from "@/modules/iam/iam.module";
 import { AuthModule } from "@/shared/infra/auth/auth.module";
 import { RedisModule } from "@/shared/infra/cache/redis.module";
 import { EnvModule } from "@/shared/infra/config/env.module";
@@ -39,6 +40,7 @@ export interface AppModuleOptions {
     RateLimitModule,
     ResilienceModule,
     MessagingModule,
+    IamModule,
   ],
 })
 export class AppModule {
