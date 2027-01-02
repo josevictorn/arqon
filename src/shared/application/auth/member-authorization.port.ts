@@ -17,9 +17,9 @@ export interface MemberAuthorizationContext {
 
 /**
  * Cache key of a `MemberAuthorizationContext` (`tenancy/spec.md` §5.2). Only
- * `TenantContextGuard` writes it; `tenancy` deletes it when a membership, a
- * role or `requireMfa` changes. Both build it here: a UUID is case
- * insensitive, so the ids go in lower case, or the deletion would miss.
+ * `TenantContextGuard` reads and writes it; to invalidate it, call the
+ * `PermissionCacheInvalidationPort`, never delete the key (ADR-0046). A UUID is
+ * case insensitive, so the ids go in lower case: one key per member.
  */
 export const memberAuthorizationCacheKey = ({
   organizationId,

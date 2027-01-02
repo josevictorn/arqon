@@ -117,7 +117,7 @@ export class LockNotAcquiredError extends DomainError {
  * `retryAfterSeconds` is also sent in the `Retry-After` header.
  */
 export class TooManyRequestsError extends DomainError {
-  constructor(retryAfterSeconds: number) {
+  constructor(readonly retryAfterSeconds: number) {
     super({
       args: { retryAfterSeconds },
       code: "COMMON.TOO_MANY_REQUESTS",

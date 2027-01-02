@@ -1,15 +1,26 @@
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import {
+  afterAll,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vitest";
+import {
+  type MemberAuthorizationContext,
   MemberAuthorizationPort,
-  memberAuthorizationCacheKey,
 } from "@/shared/application/auth/member-authorization.port";
-import { CacheGateway } from "@/shared/application/gateways/cache.gateway";
+import { PermissionCacheInvalidationPort } from "@/shared/application/auth/permission-cache-invalidation.port";
 import { OrganizationRateLimitPolicy } from "@/shared/application/rate-limit/organization-rate-limit.policy";
 import { UniqueEntityID } from "@/shared/core/domain/unique-entity-id";
+import { MEMBER_LOOKUP_LIMIT } from "@/shared/infra/auth/member-lookup.limiter";
+import { PermissionCacheInvalidationModule } from "@/shared/infra/auth/permission-cache-invalidation.module";
 import { RedisService } from "@/shared/infra/cache/redis.service";
 import { FakeMemberAuthorization } from "@/test/fakes/fake-member-authorization";
 import { loginAs, type TestLogin } from "@/test/support/access-token";
 import { createTestApp, type TestApp } from "@/test/support/create-test-app";
+import { deferred } from "@/test/support/deferred";
 import { createExampleTables } from "@/test/support/example-module/infra/persistence/prisma/example-tables";
 import {
   FIXTURES_PREFIX,
@@ -43,10 +54,13 @@ describe("Active tenant (T5.06b)", () => {
 
   const inOrganization = (id: string) => ({ "x-organization-id": id });
 
+  const invalidate = (id: string) =>
+    testApp.app.get(PermissionCacheInvalidationPort).invalidateOrganization(id);
+
   beforeAll(async () => {
     await createExampleTables();
     testApp = await createTestApp({
-      imports: [HttpFixturesModule],
+      imports: [HttpFixturesModule, PermissionCacheInvalidationModule],
       overrides: [
         { provide: MemberAuthorizationPort, useValue: members },
         {
@@ -157,7 +171,7 @@ describe("Active tenant (T5.06b)", () => {
     expect(accepted.statusCode).toBe(200);
   });
 
-  it("asks the port once, and again after the key is deleted from Redis", async () => {
+  it("asks the port once, and again after an invalidation", async () => {
     const key = { organizationId, userId: login.payload.sub };
     const headers = inOrganization(organizationId);
     const before = members.calls.length;
@@ -167,12 +181,78 @@ describe("Active tenant (T5.06b)", () => {
     expect(members.calls.slice(before)).toEqual([key]);
 
     members.removeMember(key);
-    await testApp.app
-      .get(CacheGateway)
-      .delete(memberAuthorizationCacheKey(key));
+    await invalidate(organizationId.toUpperCase());
 
     expect((await get("current", headers)).statusCode).toBe(403);
     expect(members.calls.slice(before)).toEqual([key, key]);
+  });
+
+  it("does not restore a revoked access with a lookup that was in progress", async () => {
+    const key = { organizationId, userId: login.payload.sub };
+    const headers = inOrganization(organizationId);
+    const stale = await members.getContext(key);
+    const lookup = deferred<MemberAuthorizationContext>();
+    const asked = vi
+      .spyOn(members, "getContext")
+      .mockReturnValueOnce(lookup.promise);
+
+    try {
+      const slow = get("current", headers);
+      await vi.waitFor(() => expect(asked).toHaveBeenCalled());
+      members.removeMember(key);
+      await invalidate(organizationId);
+      lookup.resolve(stale);
+
+      expect((await slow).statusCode).toBe(200);
+      expect((await get("current", headers)).statusCode).toBe(403);
+    } finally {
+      asked.mockRestore();
+    }
+  });
+
+  it("limits the lookups of a user, but not the organization in the cache", async () => {
+    const headers = inOrganization(organizationId);
+    const before = members.calls.length;
+    expect((await get("current", headers)).statusCode).toBe(200);
+
+    const statuses: number[] = [];
+    for (let lookup = 1; lookup < MEMBER_LOOKUP_LIMIT; lookup += 1) {
+      // Alternates routes: the limit is one for all of them.
+      const id = newId();
+      // biome-ignore lint/performance/noAwaitInLoops: the order of the requests is what is tested.
+      const response = await (lookup % 2 === 0
+        ? get(`organizations/${id}`)
+        : get("current", inOrganization(id)));
+      statuses.push(response.statusCode);
+    }
+    expect(new Set(statuses)).toEqual(new Set([403]));
+    expect(members.calls.length - before).toBe(MEMBER_LOOKUP_LIMIT);
+
+    const refused = await get("current", inOrganization(newId()));
+    expect(refused.statusCode).toBe(429);
+    expect(refused.json()).toMatchObject({ code: "COMMON.TOO_MANY_REQUESTS" });
+    expect(Number(refused.headers["retry-after"])).toBeGreaterThan(0);
+    expect(members.calls.length - before).toBe(MEMBER_LOOKUP_LIMIT);
+
+    const cached = await get("current", headers);
+    expect(cached.statusCode).toBe(200);
+  });
+
+  it("does not spend the quota of an organization on a 429", async () => {
+    const outsider = await loginAs(testApp.app, { sub: newId() });
+    const headers = inOrganization(organizationId);
+    const responses = await Promise.all(
+      Array.from({ length: MEMBER_LOOKUP_LIMIT + 1 }, () =>
+        get("current", headers, outsider)
+      )
+    );
+
+    expect(
+      responses.filter(({ statusCode }) => statusCode === 429)
+    ).toHaveLength(1);
+    expect((await get("current", headers)).headers).toMatchObject({
+      "ratelimit-remaining": String(ORGANIZATION_RPM - 1),
+    });
   });
 
   it("does not spend the rate limit of the organization on a refused request", async () => {

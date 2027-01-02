@@ -70,7 +70,7 @@ Toda violação retorna `Left<DomainError>` com `code` e `i18nKey` traduzidos em
 
 ### 3.1. Commands (Write — PostgreSQL + Outbox + Redis)
 
-> **Invalidar o cache de permissões** é sempre chamar a porta de invalidação, depois do commit. Ela troca a versão da organização e vale para todos os membros ([ADR-0046](../../decisions/0046-revogacao-sem-corrida-e-limite-de-consultas-de-vinculo.md)).
+> **Invalidar o cache de permissões** é sempre chamar a porta de invalidação, depois do commit. Ela troca a versão da organização e vale para todos os membros. Subscribers não a chamam, porque rodam antes do commit: quem invalida é o `PermissionCacheSubscriber` (§3.2, [ADR-0046](../../decisions/0046-revogacao-sem-corrida-e-limite-de-consultas-de-vinculo.md)).
 
 | Command | Input | Permissão / Regras | Integration Event (Outbox) |
 |---|---|---|---|
@@ -89,13 +89,14 @@ Toda violação retorna `Left<DomainError>` com `code` e `i18nKey` traduzidos em
 | `CancelInviteCommand` | `{ organizationId, inviteId, ability }` | CASL Nível 2 `ability.can('delete', subject('Invite', { ...atributos simples }))` (suporta `onlyOwnResource: true` via `createdById: invitedByUserId`); marca `status = CANCELED` | `tenancy.invite.canceled.v1` |
 | `AcceptInviteCommand` | `{ token, currentUserId }` | INV-10 (`IamFacade.getUserSummaryById(currentUserId)` valida `email`), INV-04 (revalida quota `max_members` em tempo de aceite); UoW: marca `Invite` como `ACCEPTED` + adiciona `Membership` na `Organization` | `tenancy.member.accepted.v1` |
 
-### 3.2. Subscribers de Eventos Externos (`src/modules/tenancy/application/subscribers/` — [ADR-0038](../../decisions/0038-posicao-de-projectors-e-subscribers-e-assinatura-de-topicos.md))
+### 3.2. Subscribers de Eventos (`src/modules/tenancy/application/subscribers/` — [ADR-0038](../../decisions/0038-posicao-de-projectors-e-subscribers-e-assinatura-de-topicos.md))
 
 Sem classe base ([ADR-0039](../../decisions/0039-entrega-de-integration-events-por-fila-no-postgres.md)): o efeito no PostgreSQL e a conclusão da entrega saem no mesmo commit, então acontecem uma única vez. `Left` provoca nova tentativa; um caso esperado sem efeito devolve `right`.
 
 | Subscriber | Evento consumido | Efeito no PostgreSQL (via `UnitOfWork`) | Efeito externo e repetição |
 |---|---|---|---|
-| `OnUserAnonymizedSubscriber` | `iam.user.anonymized.v1` | Remove todos os `Membership`s restantes do `userId`, cancela os convites `PENDING` destinados a ele (ver [Perguntas abertas](#7-perguntas-abertas), item 1) e emite `tenancy.member.removed.v1` (`reason: 'USER_ANONYMIZED'`) para cada organização afetada. Sem vínculos restantes, devolve `right` sem efeito. | Invalida o cache de permissões de cada organização afetada (repetir é inofensivo). |
+| `OnUserAnonymizedSubscriber` | `iam.user.anonymized.v1` | Remove todos os `Membership`s restantes do `userId`, cancela os convites `PENDING` destinados a ele (ver [Perguntas abertas](#7-perguntas-abertas), item 1) e emite `tenancy.member.removed.v1` (`reason: 'USER_ANONYMIZED'`) para cada organização afetada. Sem vínculos restantes, devolve `right` sem efeito. | Nenhum: a invalidação do cache fica com o `PermissionCacheSubscriber`, depois do commit. |
+| `PermissionCacheSubscriber` | `tenancy.member.removed.v1` | Nenhum | Invalida o cache de permissões de `payload.organizationId` pela porta ([ADR-0046](../../decisions/0046-revogacao-sem-corrida-e-limite-de-consultas-de-vinculo.md)). Repetir é inofensivo; se o Redis falhar, a fila tenta de novo. Nas remoções feitas por command, só repete a invalidação. |
 
 ### 3.3. Queries (Read — MongoDB)
 

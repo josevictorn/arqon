@@ -49,7 +49,8 @@ interface Quota {
   readonly resetSeconds: number;
 }
 
-const sha256 = (value: string): string =>
+/** Counter keys carry no raw IP or user id. */
+export const sha256 = (value: string): string =>
   createHash("sha256").update(value).digest("hex");
 
 /**

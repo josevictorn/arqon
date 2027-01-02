@@ -139,7 +139,7 @@ flowchart LR
 | [T5.06a](./tasks/T5.06a-jwt-auth-guard.md) | `JwtAuthGuard` global, `@Public()` e `@CurrentUser()` | T5.01b, T3.07 | 0015, 0016, 0029, 0042 | ✅ |
 | [T5.06b](./tasks/T5.06b-tenant-context-guard.md) | `TenantContextGuard` e `@CurrentTenant()` | T5.06a | 0016, 0017, 0042 | ✅ |
 | [T5.06c](./tasks/T5.06c-casl-policies-guard.md) | `TenantAbilityFactory`, `@CheckPolicies()` e `PoliciesGuard` (CASL) | T5.06b | 0010, 0016, 0017, 0042 | ✅ |
-| [T5.06d](./tasks/T5.06d-versioned-permission-cache.md) | Cache de permissões versionado por organização e limite de consultas de vínculo por usuário | T5.06b | 0016, 0042, 0046 | 📝 |
+| [T5.06d](./tasks/T5.06d-versioned-permission-cache.md) | Cache de permissões versionado por organização e limite de consultas de vínculo por usuário | T5.06b | 0016, 0042, 0046 | 👀 |
 
 ## F6 — Módulo `iam` (módulo de referência)
 
@@ -182,7 +182,7 @@ PRD: [tenancy/prd.md](../modules/tenancy/prd.md) · Spec: [tenancy/spec.md](../m
 | T8.01 | Domínio: `Organization`, `Slug`, `Membership`, `OrganizationMemberList` (`WatchedList`), `Role`, `PermissionRule`, `Invite`, `RoleDomainFactory` (Owner + Member) + invariantes + RLS migrations | F7 | 0014, 0017 | ☐ |
 | T8.02 | `CreateOrganization` + `UpdateOrganization` (`requireMfa`) + `DeleteOrganization` | T8.01 | 0016, 0017 | ☐ |
 | T8.03 | Cargos customizados (`CreateCustomRole`, `UpdateRolePermissions`, `DeleteCustomRole` com bloqueio de cargo em uso) + invalidação de cache Redis | T8.02, T5.06d | 0046 | ☐ |
-| T8.04 | Membros: `AssignRolesToMember` + `TransferOwnership` + `RemoveMember` + `LeaveOrganization` + `OnUserAnonymizedSubscriber` | T8.02 | 0039 | ☐ |
+| T8.04 | Membros: `AssignRolesToMember` + `TransferOwnership` + `RemoveMember` + `LeaveOrganization` + `OnUserAnonymizedSubscriber` + `PermissionCacheSubscriber` | T8.02, T5.06d | 0039, 0046 | ☐ |
 | T8.05 | Convites: `InviteMember` (`BillingFacade`) + `ResendInvite` + `CancelInvite` (CASL Nível 2) + `AcceptInvite` (`UnitOfWork`) + `GetInvitePreviewByToken` | T8.02, T7.07 | — | ☐ |
 | T8.06 | CASL + RLS ponta a ponta: hidratação Redis, guard Nível 1 (`requireMfa`), `subject()` Nível 2, suíte de testes de tentativa de vazamento cross-tenant | T8.03, T5.06c, T5.06d | 0016, 0017, 0046 | ☐ |
 | T8.07 | `OrganizationMembersProjector` + `MemberProfilesProjector` + `OrganizationRolesProjector` + queries (`ListMyOrganizations`, `GetOrganizationDetails`, `FetchOrganizationMembers`, `FetchOrganizationRoles`) | T8.02 | 0039, 0040 | ☐ |

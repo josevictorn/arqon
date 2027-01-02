@@ -7,6 +7,7 @@ import { EnvService } from "@/shared/infra/config/env.service";
 import { EnvOrganizationRateLimitPolicy } from "./env-organization-rate-limit.policy";
 import { RateLimitGuard } from "./rate-limit.guard";
 import { buildRateLimitOptions } from "./rate-limit.options";
+import { RateLimitStorageModule } from "./rate-limit-storage.module";
 import { RedisThrottlerStorage } from "./redis-throttler.storage";
 
 /**
@@ -14,9 +15,9 @@ import { RedisThrottlerStorage } from "./redis-throttler.storage";
  * T7.07 binds `OrganizationRateLimitPolicy` to the `BillingFacade` here.
  */
 @Module({
-  exports: [OrganizationRateLimitPolicy, RedisThrottlerStorage],
+  exports: [OrganizationRateLimitPolicy, RateLimitStorageModule],
+  imports: [RateLimitStorageModule],
   providers: [
-    RedisThrottlerStorage,
     {
       provide: OrganizationRateLimitPolicy,
       useClass: EnvOrganizationRateLimitPolicy,
